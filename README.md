@@ -1,7 +1,3 @@
-
-
-https://github.com/user-attachments/assets/7f8d9ef1-87b9-4d73-a6ad-d6121ad4e104
-
 # SMM Gazebo Simulation (smm_gazebo_sim)
 
 ![ROS2](https://img.shields.io/badge/ROS2-Kilted-blue)
@@ -317,7 +313,7 @@ experimental results must be generated locally.
 
 ##### Demonstration video
 
-[![Robotic Massage Demonstration](doc/massage/massage_demo_1.png)]((https://github.com/user-attachments/assets/1693e82e-ab9a-4b98-8454-ce061e0742ca))
+[![Robotic Massage Demonstration](doc/massage/massage_demo_1.png)](https://github.com/user-attachments/assets/1693e82e-ab9a-4b98-8454-ce061e0742ca)
 
 ##### Tangential Position and Normal Force Tracking
 
