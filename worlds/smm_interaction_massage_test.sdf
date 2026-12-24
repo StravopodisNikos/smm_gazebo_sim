@@ -2,6 +2,15 @@
 <sdf version="1.10">
   <world name="smm_world">
 
+    <!-- DART physics configuration -->
+    <physics name="massage_physics" type="dart">
+      <max_step_size>0.001</max_step_size>
+      <real_time_factor>1.0</real_time_factor>
+      <dart>
+        <collision_detector>fcl</collision_detector>
+      </dart>
+    </physics>
+
     <plugin
       filename="gz-sim-physics-system"
       name="gz::sim::systems::Physics">
@@ -26,6 +35,18 @@
     <plugin
       filename="gz-sim-apply-link-wrench-system"
       name="gz::sim::systems::ApplyLinkWrench">
+    </plugin>
+
+    <!-- Required for 3d force sensor KD340-50N -->
+    <plugin
+      filename="gz-sim-forcetorque-system"
+      name="gz::sim::systems::ForceTorque">
+    </plugin>
+
+    <!-- Independent physical contact detection on the ellipsoid -->
+    <plugin
+        filename="gz-sim-contact-system"
+        name="gz::sim::systems::Contact">
     </plugin>
 
     <gravity>0 0 -9.81</gravity>
@@ -173,9 +194,9 @@
         <link name="back_surface">
             <collision name="collision">
             <geometry>
-                <box>
-                <size>0.55 0.32 0.08</size>
-                </box>
+                <ellipsoid>
+                <radii>0.32 0.20 0.06</radii>
+                </ellipsoid>
             </geometry>
             </collision>
 
@@ -190,6 +211,16 @@
                 <diffuse>0.82 0.62 0.53 1</diffuse>
             </material>
             </visual>
+
+            <sensor name="back_contact_sensor" type="contact">
+                <always_on>true</always_on>
+                <update_rate>100</update_rate>
+                <contact>
+                    <collision>collision</collision>
+                    <topic>/massage/contact</topic>
+                </contact>
+            </sensor>
+
         </link>
     </model>
 

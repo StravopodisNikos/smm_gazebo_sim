@@ -26,6 +26,12 @@
       name="gz::sim::systems::ApplyLinkWrench">
     </plugin>
 
+    <!-- Required for 3d force sensor KD340-50N -->
+    <plugin
+      filename="gz-sim-force-torque-system"
+      name="gz::sim::systems::ForceTorque">
+    </plugin>
+    
     <gravity>0 0 -9.81</gravity>
     
     <light type="directional" name="sun">

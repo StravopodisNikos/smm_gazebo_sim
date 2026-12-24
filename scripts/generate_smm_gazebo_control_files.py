@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import argparse
+import math
 import os
 import yaml
 
@@ -998,17 +999,57 @@ def write_controller_yaml(
     print(f"  command_interface:{command_interface}")
 
 
-def write_gz_ros2_control_xacro(output_file, joint_names, controller_yaml):
+def validate_initial_joint_positions(values, joint_names):
+    """Validate the optional initial configuration in synthesis joint order.
+
+    An empty list keeps the original simulator initialization behavior.
+    Explicit values use radians for revolute joints (meters for prismatic).
+    No scalar expansion or implicit padding is allowed.
+    """
+    if not isinstance(values, list):
+        raise ValueError("initial_joint_positions must be a YAML list.")
+    if not values:
+        return []
+    if len(values) != len(joint_names):
+        raise ValueError(
+            f"initial_joint_positions: expected {len(joint_names)} values, "
+            f"received {len(values)} (joint order: {joint_names})."
+        )
+    result = []
+    for name, value in zip(joint_names, values):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError(f"{name}: initial position must be numeric.")
+        if not math.isfinite(value):
+            raise ValueError(f"{name}: initial position must be finite.")
+        result.append(float(value))
+    return result
+
+
+def write_gz_ros2_control_xacro(
+    output_file, joint_names, controller_yaml, initial_joint_positions=None
+):
+    initial_joint_positions = validate_initial_joint_positions(
+        [] if initial_joint_positions is None else initial_joint_positions,
+        joint_names,
+    )
     joint_blocks = []
 
-    for joint_name in joint_names:
+    for i, joint_name in enumerate(joint_names):
+        if initial_joint_positions:
+            position_state_interface = (
+                '<state_interface name="position">\n'
+                f'          <param name="initial_value">{initial_joint_positions[i]!r}</param>\n'
+                '        </state_interface>'
+            )
+        else:
+            position_state_interface = '<state_interface name="position"/>'
         joint_blocks.append(
             f"""      <joint name="{joint_name}">
         <command_interface name="position"/>
         <command_interface name="velocity"/>
         <command_interface name="effort"/>
 
-        <state_interface name="position"/>
+        {position_state_interface}
         <state_interface name="velocity"/>
         <state_interface name="effort"/>
       </joint>"""
@@ -1088,9 +1129,26 @@ def main():
         help="YAML file containing default parameters for SMM controllers.",
     )
 
+    parser.add_argument(
+        "--initial-joint-positions",
+        default="[]",
+        help=(
+            "Optional YAML list of initial joint positions in active_joint_names "
+            "order (rad for revolute, m for prismatic); [] preserves default behavior."
+        ),
+    )
+
     args = parser.parse_args()
 
     joint_names = load_active_joint_names(args.active_joint_names_yaml)
+
+    # Reject malformed vectors before writing either generated file.
+    try:
+        initial_joint_positions = validate_initial_joint_positions(
+            yaml.safe_load(args.initial_joint_positions), joint_names
+        )
+    except (ValueError, OverflowError, yaml.YAMLError) as exc:
+        parser.error(str(exc))
 
     os.makedirs(os.path.dirname(args.output_control_xacro), exist_ok=True)
     os.makedirs(os.path.dirname(args.output_controller_yaml), exist_ok=True)
@@ -1107,6 +1165,7 @@ def main():
         output_file=args.output_control_xacro,
         joint_names=joint_names,
         controller_yaml=args.output_controller_yaml,
+        initial_joint_positions=initial_joint_positions,
     )
 
     print("[generate_smm_gazebo_control_files] Generated files:")
@@ -1115,8 +1174,11 @@ def main():
     print(f"  controller yaml: {args.output_controller_yaml}")
     print(f"  defaults yaml:   {args.controller_defaults_yaml}")
     print("  joints:")
-    for joint_name in joint_names:
-        print(f"    - {joint_name}")
+    for i, joint_name in enumerate(joint_names):
+        if initial_joint_positions:
+            print(f"    - {joint_name}: initial_position={initial_joint_positions[i]}")
+        else:
+            print(f"    - {joint_name}")
 
 
 if __name__ == "__main__":

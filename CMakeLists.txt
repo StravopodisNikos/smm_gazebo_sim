@@ -19,6 +19,7 @@ install(
   PROGRAMS
     scripts/generate_smm_gazebo_control_files.py
     scripts/smm_gazebo_helpers.py
+    scripts/k3d40_wrench_transform_node.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

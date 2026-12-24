@@ -1,0 +1,32 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Build artifacts
+build/
+install/
+log/
+*.so
+
+# Experimental results
+*.log
+tasks/massage/results/
+scripts/calibration/results/
+
+# Machine-specific generated worlds
+worlds/smm_interaction_massage_compliant.sdf
+worlds/smm_interaction_massage_compliant.manifest.json
+
+# Calibration experimental results
+scripts/calibration/*.csv
+scripts/calibration/u4_force_*/
+
+# Massage local backups and archives
+tasks/massage/backup_*/
+tasks/massage/*.zip
+
+# Generated ellipsoid geometry
+worlds/smm_interaction_massage_mesh.sdf
+worlds/meshes/massage_ellipsoid_collision.json
+worlds/meshes/massage_ellipsoid_collision.stl

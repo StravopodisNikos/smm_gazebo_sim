@@ -8,18 +8,24 @@ from launch.actions import (
     RegisterEventHandler,
 )
 from launch.event_handlers import OnProcessExit
-from launch.substitutions import LaunchConfiguration, PathJoinSubstitution, Command
-from launch_ros.substitutions import FindPackageShare
+from launch.substitutions import LaunchConfiguration, Command
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 from ament_index_python.packages import get_package_share_directory
 
+import math
 import os
+import xml.etree.ElementTree as ET
 import subprocess
 import yaml
 
+
 def as_bool(value):
     return str(value).strip().lower() in ["true", "1", "yes", "on"]
+
+
+def parse_float_list_csv(text):
+    return [float(x.strip()) for x in str(text).split(",") if x.strip()]
 
 def controller_runtime_name(controller_type):
     """
@@ -38,20 +44,104 @@ def controller_runtime_name(controller_type):
     return "smm_joint_controller"
 
 
+def validate_initial_configuration(robot_urdf, joint_names, positions):
+    """Confirm model limits and generated initial-value tags before spawning."""
+    root = ET.fromstring(robot_urdf)
+    physical_joints = {joint.attrib["name"]: joint for joint in root.findall("joint")}
+    control_systems = root.findall("./ros2_control[@name='SMMGazeboSystem']")
+    if len(control_systems) != 1:
+        raise RuntimeError("Expected exactly one SMMGazeboSystem ros2_control block.")
+    control_joints = {
+        joint.attrib["name"]: joint for joint in control_systems[0].findall("joint")
+    }
+
+    for name, position in zip(joint_names, positions):
+        joint = physical_joints.get(name)
+        control_joint = control_joints.get(name)
+        if joint is None or control_joint is None:
+            raise RuntimeError(f"Initial configuration: joint {name} missing from URDF.")
+
+        joint_type = joint.get("type")
+        if joint_type in ("revolute", "prismatic"):
+            limit = joint.find("limit")
+            if limit is None:
+                raise RuntimeError(f"{name}: no URDF position limits.")
+            try:
+                lower = float(limit.attrib["lower"])
+                upper = float(limit.attrib["upper"])
+            except (KeyError, ValueError) as exc:
+                raise RuntimeError(f"{name}: invalid URDF position limits.") from exc
+            if not (math.isfinite(lower) and math.isfinite(upper)
+                    and lower <= position <= upper):
+                raise RuntimeError(
+                    f"{name}: initial position {position} outside limits [{lower}, {upper}]."
+                )
+        elif joint_type != "continuous":
+            raise RuntimeError(f"{name}: unsupported active joint type {joint_type!r}.")
+
+        initial_value = control_joint.find(
+            "./state_interface[@name='position']/param[@name='initial_value']"
+        )
+        if initial_value is None or float(initial_value.text) != position:
+            raise RuntimeError(f"{name}: wrong or missing ros2_control initial_value.")
+
+    print("[spawn_smm_gazebo_control] Initial configuration verified against expanded URDF:")
+    for name, position in zip(joint_names, positions):
+        print(f"  {name}: {position}")
+
+
 def launch_setup(context, *args, **kwargs):
     pkg_share = get_package_share_directory("smm_gazebo_sim")
     smm_synthesis_share = get_package_share_directory("smm_synthesis")
     smm_synthesis_parent = os.path.dirname(smm_synthesis_share)
 
     run_synthesis = as_bool(LaunchConfiguration("run_synthesis").perform(context))
+    initial_joint_positions_arg = LaunchConfiguration(
+        "initial_joint_positions"
+    ).perform(context)
+    activate_controller = as_bool(
+        LaunchConfiguration("activate_controller").perform(context)
+    )
     xacro_path = LaunchConfiguration("xacro_path").perform(context)
     robot_name = LaunchConfiguration("robot_name").perform(context)
     controller_type = LaunchConfiguration("controller_type").perform(context)
     data_dir = LaunchConfiguration("data_dir").perform(context)
-    start_rqt_plot = LaunchConfiguration("start_rqt_plot").perform(context).lower() == "true"
+    start_rqt_plot = as_bool(LaunchConfiguration("start_rqt_plot").perform(context))
     controller_defaults_yaml = LaunchConfiguration("controller_defaults_yaml").perform(context)
 
-    # select world
+    # K3D40 simulated force-sensing pipeline.
+    # This belongs in the spawn/control launch, not in the external test launch,
+    # because the sensor pipeline must exist whenever Gazebo contact or an
+    # ApplyLinkWrench test creates interaction forces.
+    start_k3d40_force_pipeline = as_bool(
+        LaunchConfiguration("start_k3d40_force_pipeline").perform(context)
+    )
+    k3d40_raw_topic = LaunchConfiguration("k3d40_raw_topic").perform(context)
+    external_wrench_topic = LaunchConfiguration("external_wrench_topic").perform(context)
+    k3d40_sensor_frame = LaunchConfiguration("k3d40_sensor_frame").perform(context)
+    fixed_frame = LaunchConfiguration("fixed_frame").perform(context)
+    k3d40_force_sign = float(LaunchConfiguration("k3d40_force_sign").perform(context))
+    k3d40_force_deadband = float(
+        LaunchConfiguration("k3d40_force_deadband").perform(context)
+    )
+    k3d40_force_limit = float(LaunchConfiguration("k3d40_force_limit").perform(context))
+    k3d40_subtract_initial_bias = as_bool(
+        LaunchConfiguration("k3d40_subtract_initial_bias").perform(context)
+    )
+    k3d40_bias_sample_count = int(
+        LaunchConfiguration("k3d40_bias_sample_count").perform(context)
+    )
+    k3d40_raw_to_sensor_matrix = parse_float_list_csv(
+        LaunchConfiguration("k3d40_raw_to_sensor_matrix").perform(context)
+    )
+    if len(k3d40_raw_to_sensor_matrix) != 9:
+        raise RuntimeError(
+            "k3d40_raw_to_sensor_matrix must contain exactly 9 comma-separated values."
+        )
+    # Resolve world file. Allows:
+    #   world:=/absolute/path/to/world.sdf
+    #   world:=smm_empty_world.sdf
+    #   world:=worlds/smm_empty_world.sdf
     world_arg = LaunchConfiguration("world").perform(context)
 
     if not os.path.isabs(world_arg):
@@ -60,10 +150,6 @@ def launch_setup(context, *args, **kwargs):
         if os.path.isabs(expanded_world):
             world = expanded_world
         else:
-            # Allow either:
-            #   world:=smm_empty_world.sdf
-            # or:
-            #   world:=worlds/smm_empty_world.sdf
             candidate_1 = os.path.join(pkg_share, "worlds", expanded_world)
             candidate_2 = os.path.join(pkg_share, expanded_world)
 
@@ -86,8 +172,12 @@ def launch_setup(context, *args, **kwargs):
     os.makedirs(data_dir, exist_ok=True)
 
     # Resolve xacro path for both synthesis and robot_description.
-    # >> Dont change position, it must appear before: "active_joint_names_yaml = os.path.join(data_dir, "active_joint_names.yaml")"
-    # Must sequence: run synthesis >> read active_joint_names.yaml >> generate ros2_control files >>  xacro robot_description >> Gazebo
+    # Must sequence:
+    #   run synthesis
+    #   read active_joint_names.yaml
+    #   generate ros2_control files
+    #   evaluate xacro robot_description
+    #   start Gazebo
     xacro_path = os.path.expanduser(xacro_path)
 
     if not os.path.isabs(xacro_path):
@@ -125,7 +215,6 @@ def launch_setup(context, *args, **kwargs):
         print("[spawn_smm_gazebo_control] Headless synthesis finished.")
     else:
         print("[spawn_smm_gazebo_control] run_synthesis=false. Using existing synthesis YAML files.")
-    # << 
 
     active_joint_names_yaml = os.path.join(data_dir, "active_joint_names.yaml")
     generated_control_xacro = os.path.join(data_dir, "generated_gz_ros2_control.xacro")
@@ -204,6 +293,8 @@ def launch_setup(context, *args, **kwargs):
             "1000",
             "--controller-defaults-yaml",
             controller_defaults_yaml,
+            "--initial-joint-positions",
+            initial_joint_positions_arg,
         ],
         check=True,
     )
@@ -211,8 +302,24 @@ def launch_setup(context, *args, **kwargs):
     print("[spawn_smm_gazebo_control] Runtime controller selection:")
     print(f"  controller_type: {controller_type}")
     print(f"  controller_name: {selected_controller_name}")
+    print(f"  initial_joint_positions: {initial_joint_positions_arg}")
+    print(f"  activate_controller: {activate_controller}")
     print("[spawn_smm_gazebo_control] Gazebo world:")
     print(f"  {world}")
+
+    if start_k3d40_force_pipeline:
+        print("[spawn_smm_gazebo_control] K3D40 force pipeline enabled:")
+        print(f"  raw topic:         {k3d40_raw_topic}")
+        print(f"  external topic:    {external_wrench_topic}")
+        print(f"  sensor frame:      {k3d40_sensor_frame}")
+        print(f"  fixed frame:       {fixed_frame}")
+        print(f"  force sign:        {k3d40_force_sign}")
+        print(f"  force deadband:    {k3d40_force_deadband}")
+        print(f"  force limit:       {k3d40_force_limit}")
+        print(f"  subtract bias:     {k3d40_subtract_initial_bias}")
+        print(f"  bias samples:      {k3d40_bias_sample_count}")
+    else:
+        print("[spawn_smm_gazebo_control] K3D40 force pipeline disabled.")
 
     set_gz_resource_path = SetEnvironmentVariable(
         name="GZ_SIM_RESOURCE_PATH",
@@ -236,21 +343,42 @@ def launch_setup(context, *args, **kwargs):
         ],
     )
 
-    robot_description = ParameterValue(
-        Command(
+    # The generator has already validated type, number and finiteness of values.
+    initial_joint_positions = yaml.safe_load(initial_joint_positions_arg)
+    if initial_joint_positions:
+        # Expand once and use this exact XML for both checking and spawning.
+        # This checks joint bounds, not workspace collision or tracking.
+        robot_urdf = subprocess.run(
             [
                 "xacro",
-                " ",
                 xacro_path_abs,
-                " ",
                 "use_gz_ros2_control:=true",
-                " ",
-                "gz_ros2_control_xacro:=",
-                generated_control_xacro,
-            ]
-        ),
-        value_type=str,
-    )
+                f"gz_ros2_control_xacro:={generated_control_xacro}",
+            ],
+            check=True,
+            stdout=subprocess.PIPE,
+            text=True,
+        ).stdout
+        validate_initial_configuration(
+            robot_urdf, active_joint_names, initial_joint_positions
+        )
+        robot_description = ParameterValue(robot_urdf, value_type=str)
+    else:
+        robot_description = ParameterValue(
+            Command(
+                [
+                    "xacro",
+                    " ",
+                    xacro_path_abs,
+                    " ",
+                    "use_gz_ros2_control:=true",
+                    " ",
+                    "gz_ros2_control_xacro:=",
+                    generated_control_xacro,
+                ]
+            ),
+            value_type=str,
+        )
 
     gz_sim = ExecuteProcess(
         cmd=[
@@ -303,7 +431,7 @@ def launch_setup(context, *args, **kwargs):
                     "-y",
                     "0.0",
                     "-z",
-                    "0.05",
+                    "0.0",
                 ],
             )
         ],
@@ -333,7 +461,7 @@ def launch_setup(context, *args, **kwargs):
             selected_controller_name,
             "--controller-manager",
             "/controller_manager",
-        ],
+        ] + ([] if activate_controller else ["--inactive"]),
         output="screen",
     )
 
@@ -341,6 +469,54 @@ def launch_setup(context, *args, **kwargs):
         period=9.0,
         actions=[
             smm_controller_spawner
+        ],
+    )
+
+    k3d40_bridge_argument = (
+        f"{k3d40_raw_topic}@geometry_msgs/msg/WrenchStamped[gz.msgs.Wrench"
+    )
+
+    k3d40_raw_wrench_bridge = ExecuteProcess(
+        cmd=[
+            "ros2",
+            "run",
+            "ros_gz_bridge",
+            "parameter_bridge",
+            k3d40_bridge_argument,
+        ],
+        output="screen",
+    )
+
+    k3d40_wrench_transform_node = Node(
+        package="smm_gazebo_sim",
+        executable="k3d40_wrench_transform_node.py",
+        name="k3d40_wrench_transform_node",
+        output="screen",
+        parameters=[
+            {
+                "use_sim_time": True,
+                "input_topic": k3d40_raw_topic,
+                "output_topic": external_wrench_topic,
+                "fixed_frame": fixed_frame,
+                "sensor_frame": k3d40_sensor_frame,
+                "force_sign": k3d40_force_sign,
+                "force_deadband": k3d40_force_deadband,
+                "force_limit": k3d40_force_limit,
+                "subtract_initial_bias": k3d40_subtract_initial_bias,
+                "bias_sample_count": k3d40_bias_sample_count,
+                "raw_to_sensor_matrix": k3d40_raw_to_sensor_matrix,
+            }
+        ],
+    )
+
+    # Start after robot spawn and shortly before the main controller.
+    # The bridge and transform node are part of the robot/sensor simulation,
+    # not part of the external wrench test launcher.
+    k3d40_force_pipeline = TimerAction(
+        period=7.0,
+        actions=[
+            k3d40_raw_wrench_bridge,
+            k3d40_wrench_transform_node,
         ],
     )
 
@@ -378,6 +554,9 @@ def launch_setup(context, *args, **kwargs):
         spawn_smm_controller,
     ]
 
+    if start_k3d40_force_pipeline:
+        actions.append(k3d40_force_pipeline)
+
     # Joint-space q_error_i plotting is mainly useful for joint-space controllers.
     # Cartesian controllers publish Cartesian error separately:
     #   /smm_cartesian_controller/cartesian_error_state
@@ -408,6 +587,12 @@ def generate_launch_description():
         "~/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml"
     )
 
+    default_controller_defaults_yaml = os.path.join(
+        get_package_share_directory("smm_controllers"),
+        "config",
+        "controller_defaults.yaml",
+    )
+
     return LaunchDescription(
         [
             DeclareLaunchArgument(
@@ -419,14 +604,34 @@ def generate_launch_description():
                 ),
             ),
             DeclareLaunchArgument(
+                "initial_joint_positions",
+                default_value="[]",
+                description=(
+                    "Optional YAML list of initial positions in synthesis joint order "
+                    "(rad for revolute, m for prismatic). [] preserves default behavior."
+                ),
+            ),
+            DeclareLaunchArgument(
+                "activate_controller",
+                default_value="true",
+                choices=["true", "false"],
+                description=(
+                    "If false, configure the selected controller but leave it inactive "
+                    "for manual activation after verification."
+                ),
+            ),
+            DeclareLaunchArgument(
                 "world",
                 default_value=default_world,
-                description="Gazebo Sim world SDF file.",
+                description=(
+                    "Gazebo Sim world SDF file. Can be an absolute path, a file "
+                    "inside smm_gazebo_sim/worlds, or a path relative to smm_gazebo_sim share."
+                ),
             ),
             DeclareLaunchArgument(
                 "xacro_path",
                 default_value=default_xacro,
-                description="Absolute path to the SMM Xacro file.",
+                description="Absolute path or smm_synthesis-share-relative path to the SMM Xacro file.",
             ),
             DeclareLaunchArgument(
                 "robot_name",
@@ -445,9 +650,11 @@ def generate_launch_description():
                 "controller_type",
                 default_value="position",
                 description=(
-                    "Controller type: position, velocity, effort, "
-                    "joint_pd_effort, pd_gravity, joint_inverse_dynamics, "
-                    "cartesian_pd_gravity."
+                    "Controller type: position, velocity, effort, joint_pd_effort, "
+                    "pd_gravity, joint_inverse_dynamics, cartesian_pd_gravity, "
+                    "cartesian_pose_pd_gravity, cartesian_inv_dyn, "
+                    "cartesian_robust_inv_dyn, cartesian_robust_adaptive_inv_dyn, "
+                    "cartesian_robust_impedance."
                 ),
             ),
             DeclareLaunchArgument(
@@ -460,22 +667,74 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument(
                 "controller_defaults_yaml",
-                default_value=os.path.join(
-                    get_package_share_directory("smm_controllers"),
-                    "config",
-                    "controller_defaults.yaml",
-                ),
+                default_value=default_controller_defaults_yaml,
                 description="YAML file containing default parameters for SMM controllers.",
             ),
+
+            # K3D40 simulated force-sensing pipeline.
             DeclareLaunchArgument(
-                "world",
-                default_value=PathJoinSubstitution([
-                    FindPackageShare("smm_gazebo_sim"),
-                    "worlds",
-                    "smm_empty_apply_wrench.sdf",
-                ]),
-                description="Gazebo world SDF file to load.",
+                "start_k3d40_force_pipeline",
+                default_value="true",
+                description=(
+                    "Start the simulated K3D40 force-sensing pipeline: "
+                    "Gazebo raw wrench bridge + TF-based transform node."
+                ),
             ),
+            DeclareLaunchArgument(
+                "k3d40_raw_topic",
+                default_value="/smm/k3d40_force_sensor_sim/raw_wrench",
+                description="Gazebo/ROS raw simulated K3D40 wrench topic.",
+            ),
+            DeclareLaunchArgument(
+                "external_wrench_topic",
+                default_value="/smm_cartesian_controller/external_wrench",
+                description="Controller-ready external wrench topic.",
+            ),
+            DeclareLaunchArgument(
+                "k3d40_sensor_frame",
+                default_value="force_sensor_meas_frame",
+                description="K3D40 measurement frame in robot_state_publisher TF.",
+            ),
+            DeclareLaunchArgument(
+                "fixed_frame",
+                default_value="world",
+                description="Spatial/controller fixed frame.",
+            ),
+            DeclareLaunchArgument(
+                "k3d40_force_sign",
+                default_value="1.0",
+                description="Force sign correction. Use -1.0 if sensor convention is opposite.",
+            ),
+            DeclareLaunchArgument(
+                "k3d40_force_deadband",
+                default_value="0.05",
+                description="Force deadband after tare, in N.",
+            ),
+            DeclareLaunchArgument(
+                "k3d40_force_limit",
+                default_value="50.0",
+                description="K3D40 force clamp, in N.",
+            ),
+            DeclareLaunchArgument(
+                "k3d40_subtract_initial_bias",
+                default_value="true",
+                description="Subtract initial force bias/tare.",
+            ),
+            DeclareLaunchArgument(
+                "k3d40_bias_sample_count",
+                default_value="100",
+                description="Number of initial samples used for K3D40 tare.",
+            ),
+
+            DeclareLaunchArgument(
+                "k3d40_raw_to_sensor_matrix",
+                default_value="1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, -1.0, 0.0",
+                description=(
+                    "Row-major 3x3 matrix mapping raw Gazebo/K3D40 force axes to "
+                    "force_sensor_meas_frame axes."
+                ),
+            ),
+
             OpaqueFunction(function=launch_setup),
         ]
     )
@@ -487,4 +746,4 @@ def generate_launch_description():
 #   controller_defaults_yaml:=/path/to/my_experiment_params.yaml
 #
 # ros2 launch smm_gazebo_sim spawn_smm_gazebo_control.launch.py \
-#   controller_type:=cartesian_pd_gravity
+#   controller_type:=cartesian_robust_impedance
