@@ -1,0 +1,160 @@
+{
+  "result": "ABORT",
+  "anatomy": "C",
+  "controller": "smm_controllers/CartesianRobustAdaptiveInvDynController",
+  "execute": true,
+  "requested_adaptive": "off",
+  "reference_mode": "trajectory",
+  "world": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_control/smm_gazebo_sim/worlds/smm_empty_world_rtf075.sdf",
+  "world_sha256": "2277326653cd48ff04b0039d9ac9461c934c9858c88ce1715c6bf4faac84ce2d",
+  "script_sha256": {
+    "cartesian_rectangle_plan.py": "e69c86b360ddda3a2fbe32270e232a3ad538f5c062824523ae3743627c40e3df",
+    "cartesian_trajectory_reference.py": "ff54ce42fd8bf7db94bbe246dc44714949c1ca02581392a4adca9443f37d554f",
+    "cartesian_rectangle_benchmark.py": "ba9c57f401c8826ae0315f6a8fe42e355f70f3062899c6ad28c70dbe44a75666",
+    "cartesian_model.py": "d0b5fa79f7138ad1c05b4a1c7f9ac3b4a01f4e5be887d296a3faa225d4a0db03"
+  },
+  "warning": "Gazebo simulation only. Declared SDF must be the actual running world. Sampled limits are not an emergency stop; no contact or hardware use.",
+  "command_topic": "/smm_cartesian_controller/desired_cartesian_trajectory",
+  "controller_parameters": {
+    "joints": [
+      "base_plate__base_link",
+      "active_module_a_1__active_module_b_1",
+      "active_module_a_2__active_module_b_2"
+    ],
+    "fixed_frame": "world",
+    "use_sim_time": true,
+    "hold_initial_position": true,
+    "reference_timeout_s": 0.25,
+    "kinematics_data_dir": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml",
+    "dynamics_data_dir": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml",
+    "adaptive_enabled": true,
+    "adaptive_deadzone": 0.0015,
+    "kp_position": [
+      300.0,
+      300.0,
+      300.0
+    ],
+    "kd_position": [
+      40.0,
+      40.0,
+      40.0
+    ],
+    "lambda_position": [
+      15.0,
+      15.0,
+      15.0
+    ],
+    "k1_position": [
+      5.0,
+      5.0,
+      5.0
+    ],
+    "k2_position": [
+      5.0,
+      5.0,
+      5.0
+    ],
+    "kp_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "kd_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "lambda_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k1_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k2_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_gain_position": [
+      50.0,
+      50.0,
+      80.0
+    ],
+    "adaptive_gain_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_leakage_position": [
+      1.5,
+      1.5,
+      1.5
+    ],
+    "adaptive_leakage_orientation": [
+      1.5,
+      1.5,
+      1.5
+    ],
+    "adaptive_rho_initial_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_initial_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_min_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_min_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_max_position": [
+      50.0,
+      50.0,
+      50.0
+    ],
+    "adaptive_rho_max_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "condition_soft_limit": 500.0,
+    "condition_hard_limit": 2000.0,
+    "orientation_condition_scaling": true,
+    "operational_dynamics_method": "exact_with_damped_fallback",
+    "operational_damping": 0.05,
+    "task_acceleration_scale": 0.5,
+    "tanh_kappa": 1.0,
+    "enforce_velocity_limits": true,
+    "joint_velocity_limits": [
+      4.0841,
+      4.0841,
+      4.0841
+    ],
+    "joint_effort_limits": [
+      80.0,
+      55.0,
+      55.0
+    ],
+    "update_rate": 1000,
+    "publish_full_debug_state": true,
+    "publish_current_state": true,
+    "publish_desired_state": true,
+    "publish_error_state": true
+  },
+  "reason": "Adaptive mode mismatch: change source defaults and respawn for the requested test",
+  "commands_sent": false,
+  "samples": 0,
+  "wall_duration_s": 1.0298505819955608
+}

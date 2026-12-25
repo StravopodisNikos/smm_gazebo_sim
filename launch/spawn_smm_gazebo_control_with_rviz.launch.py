@@ -146,6 +146,12 @@ def generate_launch_description():
         description="YAML file containing default controller parameters.",
     )
 
+    start_executed_tcp_path_arg = DeclareLaunchArgument(
+        "start_executed_tcp_path",
+        default_value="true",
+        description="Visualize the executed TCP trajectory in RViz.",
+    )
+
     # -------------------------------------------------------------------------
     # K3D40 simulated force-sensing pipeline arguments forwarded to base launch
     # -------------------------------------------------------------------------
@@ -376,6 +382,30 @@ def generate_launch_description():
         ],
     )
 
+    executed_tcp_path_marker_node = Node(
+        condition=IfCondition(
+            LaunchConfiguration("start_executed_tcp_path")
+        ),
+        package="smm_viz_tools",
+        executable="smm_executed_tcp_path_marker_node",
+        name="smm_executed_tcp_path_marker_node",
+        output="screen",
+        parameters=[{
+            "use_sim_time": True,
+            "input_topic":
+                "/smm_cartesian_controller/current_cartesian_state",
+            "marker_topic": "/smm_viz/executed_tcp_path",
+            "frame_id": "world",
+            "sample_rate_hz": 50.0,
+            "publish_rate_hz": 10.0,
+            "min_distance_m": 0.0002,
+            "max_points": 20000,
+            "line_width_m": 0.003,
+            "show_points": False,
+            "color_rgba": [0.0, 0.8, 1.0, 1.0],
+        }],
+    )
+
     ellipsoid_viz_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(
@@ -458,6 +488,7 @@ def generate_launch_description():
             show_kinematic_trans_ellipsoid_arg,
             show_kinematic_rot_ellipsoid_arg,
             ellipsoid_frame_id_arg,
+            start_executed_tcp_path_arg,
 
             # Actions
             gazebo_control,
@@ -465,5 +496,6 @@ def generate_launch_description():
             desired_tcp_marker_node,
             jacobian_condition_marker_node,
             ellipsoid_viz_launch,
+            executed_tcp_path_marker_node,
         ]
     )

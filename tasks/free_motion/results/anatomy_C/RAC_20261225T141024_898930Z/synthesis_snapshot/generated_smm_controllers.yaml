@@ -1,0 +1,124 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 1000
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+    smm_cartesian_controller:
+      type: smm_controllers/CartesianRobustAdaptiveInvDynController
+smm_cartesian_controller:
+  ros__parameters:
+    joints:
+    - base_plate__base_link
+    - active_module_a_1__active_module_b_1
+    - active_module_a_2__active_module_b_2
+    kp_position:
+    - 200.0
+    - 200.0
+    - 200.0
+    kd_position:
+    - 30.0
+    - 30.0
+    - 30.0
+    kp_orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    kd_orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    lambda_position:
+    - 15.0
+    - 15.0
+    - 15.0
+    lambda_orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    k1_position:
+    - 5.0
+    - 5.0
+    - 5.0
+    k1_orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    k2_position:
+    - 5.0
+    - 5.0
+    - 5.0
+    k2_orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    tanh_kappa: 1.0
+    adaptive_enabled: false
+    adaptive_gain_position:
+    - 50.0
+    - 50.0
+    - 80.0
+    adaptive_gain_orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    adaptive_leakage_position:
+    - 1.5
+    - 1.5
+    - 1.5
+    adaptive_leakage_orientation:
+    - 1.5
+    - 1.5
+    - 1.5
+    adaptive_rho_initial_position:
+    - 0.0
+    - 0.0
+    - 0.0
+    adaptive_rho_initial_orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    adaptive_rho_min_position:
+    - 0.0
+    - 0.0
+    - 0.0
+    adaptive_rho_min_orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    adaptive_rho_max_position:
+    - 50.0
+    - 50.0
+    - 50.0
+    adaptive_rho_max_orientation:
+    - 0.0
+    - 0.0
+    - 0.0
+    adaptive_deadzone: 0.0015
+    hold_initial_position: true
+    kinematics_data_dir: /home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml
+    dynamics_data_dir: /home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml
+    gravity_representation: body
+    fixed_frame: world
+    operational_dynamics_method: exact_with_damped_fallback
+    operational_damping: 0.05
+    task_acceleration_scale: 0.5
+    condition_soft_limit: 500.0
+    condition_hard_limit: 2000.0
+    orientation_condition_scaling: true
+    effort_limit: 80.0
+    enforce_velocity_limits: true
+    default_velocity_limit: 4.0841
+    velocity_soft_margin: 0.25
+    velocity_brake_gain: 15.0
+    publish_error_state: true
+    publish_desired_state: true
+    publish_current_state: true
+    publish_full_debug_state: true
+    joint_effort_limits:
+    - 80.0
+    - 55.0
+    - 55.0
+    joint_velocity_limits:
+    - 4.0841
+    - 4.0841
+    - 4.0841

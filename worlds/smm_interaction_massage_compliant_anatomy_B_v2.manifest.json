@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "planning_sdf": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_control/smm_gazebo_sim/worlds/smm_interaction_massage_mesh.sdf",
+  "planning_sdf_sha256": "d7bd5f4b2e4f9534ed55c7c4a1589fa6f46e0c470de3e962af9cc441d0b2cbf8",
+  "runtime_sdf": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_control/smm_gazebo_sim/worlds/smm_interaction_massage_compliant_anatomy_B_v2.sdf",
+  "urdf": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_control/smm_gazebo_sim/tasks/massage/results/anatomy_B/model/robot_gazebo.urdf",
+  "urdf_sha256": "dff723609ff1f9d7255ab6285ee1efbb4ed9265603906a67f16f6974a14dfa98",
+  "plugin": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_control/smm_gazebo_sim/tasks/massage/compliant_contact/build/libsmm_compliant_contact.so",
+  "plugin_sha256": "fe6197d82e4e6ff9c7eb81c8cba0255e3f357d3989d056f480042a744145024d",
+  "params": {
+    "radii": "0.32000000000000001 0.20000000000000001 0.059999999999999998",
+    "sphere_center": "0 0 0.040000000000000001",
+    "sphere_radius": 0.025,
+    "surface_pose": "0 0 0 0 0 0",
+    "expected_world_surface_pose": "0 -0.40000000000000002 0.37 0 0 0",
+    "stiffness": 5000.0,
+    "damping": 30.0,
+    "friction": 0.3,
+    "friction_velocity": 0.002,
+    "damping_onset": 0.0002,
+    "max_depth": 0.003,
+    "max_force": 20.0
+  },
+  "physics_dt_s": 0.001,
+  "previous_physics_step": "0.0005",
+  "removed_target_plugins": [],
+  "config_id": "bed64c1bf17ec42de4a9660491f0e06b06eb05c778e708e36e7b6a94c00db488",
+  "runtime_sdf_sha256": "fe8a4c86a183fe7098ec75bbde1a55b721d6dae7fbddaa4266b885080315dbec"
+}

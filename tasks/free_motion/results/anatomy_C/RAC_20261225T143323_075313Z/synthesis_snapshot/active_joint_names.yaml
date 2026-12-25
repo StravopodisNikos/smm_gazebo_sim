@@ -1,0 +1,5 @@
+dof: 3
+active_joint_names:
+  - base_plate__base_link
+  - active_module_a_1__active_module_b_1
+  - active_module_a_2__active_module_b_2

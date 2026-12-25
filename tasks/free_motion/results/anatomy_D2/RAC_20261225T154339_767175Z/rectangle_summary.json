@@ -1,0 +1,456 @@
+{
+  "result": "PREFLIGHT_PASS",
+  "anatomy": "D2",
+  "controller": "smm_controllers/CartesianRobustAdaptiveInvDynController",
+  "execute": false,
+  "requested_adaptive": "on",
+  "world": "/tmp/smm_empty_world_rtf075.sdf",
+  "world_sha256": "2277326653cd48ff04b0039d9ac9461c934c9858c88ce1715c6bf4faac84ce2d",
+  "script_sha256": {
+    "cartesian_rectangle_plan.py": "e69c86b360ddda3a2fbe32270e232a3ad538f5c062824523ae3743627c40e3df",
+    "cartesian_rectangle_benchmark.py": "40885a42be40a4fc6867087c0c9a028f34465fca6b2db666a5c087d8e7af67a3",
+    "cartesian_model.py": "d0b5fa79f7138ad1c05b4a1c7f9ac3b4a01f4e5be887d296a3faa225d4a0db03"
+  },
+  "warning": "Gazebo simulation only. Declared SDF must be the actual running world. Sampled limits are not an emergency stop; no contact or hardware use.",
+  "controller_parameters": {
+    "joints": [
+      "base_plate__base_link",
+      "active_module_a_1__active_module_b_1",
+      "active_module_a_2__active_module_b_2"
+    ],
+    "fixed_frame": "world",
+    "use_sim_time": true,
+    "hold_initial_position": true,
+    "kinematics_data_dir": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml",
+    "dynamics_data_dir": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml",
+    "adaptive_enabled": true,
+    "adaptive_deadzone": 0.0015,
+    "kp_position": [
+      300.0,
+      300.0,
+      300.0
+    ],
+    "kd_position": [
+      40.0,
+      40.0,
+      40.0
+    ],
+    "lambda_position": [
+      15.0,
+      15.0,
+      15.0
+    ],
+    "k1_position": [
+      5.0,
+      5.0,
+      5.0
+    ],
+    "k2_position": [
+      5.0,
+      5.0,
+      5.0
+    ],
+    "kp_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "kd_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "lambda_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k1_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k2_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_gain_position": [
+      50.0,
+      50.0,
+      80.0
+    ],
+    "adaptive_gain_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_leakage_position": [
+      1.5,
+      1.5,
+      1.5
+    ],
+    "adaptive_leakage_orientation": [
+      1.5,
+      1.5,
+      1.5
+    ],
+    "adaptive_rho_initial_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_initial_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_min_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_min_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_max_position": [
+      50.0,
+      50.0,
+      50.0
+    ],
+    "adaptive_rho_max_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "condition_soft_limit": 500.0,
+    "condition_hard_limit": 2000.0,
+    "orientation_condition_scaling": true,
+    "operational_dynamics_method": "exact_with_damped_fallback",
+    "operational_damping": 0.05,
+    "task_acceleration_scale": 0.5,
+    "tanh_kappa": 1.0,
+    "enforce_velocity_limits": true,
+    "joint_velocity_limits": [
+      4.0841,
+      4.0841,
+      4.0841
+    ],
+    "joint_effort_limits": [
+      80.0,
+      55.0,
+      55.0
+    ],
+    "update_rate": 1000,
+    "publish_full_debug_state": true,
+    "publish_current_state": true,
+    "publish_desired_state": true,
+    "publish_error_state": true
+  },
+  "urdf_sha256": "927e3805f6e4cd93906bd953506568e606a22a68dd873d9144f791d36bcbd990",
+  "synthesis_sha256": {
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/Mscomi0.yaml": "e18dcf5744eda343dcdd8e7fe8c0216a2db7a8716572bbf19883444ffab49c6f",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/active_joint_names.yaml": "500c4e5cc053f8b15894fc05acfe394583ab170e940407a3035fa400842a5a3a",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/assembly.yaml": "f4aab3ff0133d680bd99cd3e6a64dc7e11a5964aada03cded8e63f249d32bd90",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/generated_gz_ros2_control.xacro": "d90887af57b3587a6098cf893622b69e7e32dcaae4274b895f436105bb68ee39",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/generated_smm_controllers.yaml": "f155a06a85de98f2c77ce24b085ef869a762acc82896c0e3d8f2669f29c96d23",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/gsai0.yaml": "4d9e09622ed722d00349a76436d7dab82078eb8d063094bb92323e90f7c108c9",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/gsli0.yaml": "7f4f4a2eb24a44cd48a73bac10829af0d4c07f5db8da1c7e1a627c5b29b1df1e",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/gspj0.yaml": "d72ead075f5a75610976477fabfcdbfd520036d21ac7d1ffb091eb81e8b8df32",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/gst0.yaml": "9ad060824443bdd78d0c6ba4240100e4de6ec225d2640988d6e2ff1ea312d5a6",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/q_pj_anat.yaml": "f74d779417be227f2884e5d0175bba47341d230c48061f794478d1edddc565d3",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/xi_ai_anat.yaml": "0880f96391ffac9040c62d0281da4d2baf9294783eb2841c26b4bc4c9dc99c86",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/xi_pj_anat.yaml": "e8d6c92dd939db8e12e00e5c5ca4d4034dff37ca284e500c2581debcebae8559"
+  },
+  "joint_names": [
+    "base_plate__base_link",
+    "active_module_a_1__active_module_b_1",
+    "active_module_a_2__active_module_b_2"
+  ],
+  "effort_guard_Nm": [
+    80.0,
+    55.0,
+    55.0
+  ],
+  "velocity_guard_rad_s": [
+    0.3,
+    0.3,
+    0.3
+  ],
+  "diagnostic_topics": {
+    "adaptive_rho": {
+      "topic": "/smm_cartesian_controller/adaptive_rho",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "adaptive_wrench": {
+      "topic": "/smm_cartesian_controller/adaptive_wrench",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "nominal_wrench": {
+      "topic": "/smm_cartesian_controller/nominal_wrench",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "robust_wrench": {
+      "topic": "/smm_cartesian_controller/robust_wrench",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "sliding_variable": {
+      "topic": "/smm_cartesian_controller/sliding_variable",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "jacobian_singular_values": {
+      "topic": "/smm_cartesian_controller/jacobian_singular_values",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "jacobian_column_norms": {
+      "topic": "/smm_cartesian_controller/jacobian_column_norms",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "kinematic_manipulability_ellipsoid_trans_ndof": {
+      "topic": "/smm/kinematic_manipulability_ellipsoid_trans_ndof",
+      "type": "smm_metrics/msg/ManipulabilityEllipsoid"
+    }
+  },
+  "initial_tcp_m": [
+    0.33972060680389404,
+    -0.16906559467315674,
+    0.7270654439926147
+  ],
+  "initial_q_rad": [
+    -0.3000099236327291,
+    0.6000733676142533,
+    -1.2002443670505965
+  ],
+  "offline_plan": {
+    "result": "PASS",
+    "joint_names": [
+      "base_plate__base_link",
+      "active_module_a_1__active_module_b_1",
+      "active_module_a_2__active_module_b_2"
+    ],
+    "home_q_rad": [
+      -0.3000099236327291,
+      0.6000733676142533,
+      -1.2002443670505965
+    ],
+    "home_tcp_m": [
+      0.339720612969446,
+      -0.1690656514545909,
+      0.7270654398151954
+    ],
+    "anchor_m": [
+      0.339720612969446,
+      -0.1690656514545909,
+      0.7270654398151954
+    ],
+    "world_sha256": "2277326653cd48ff04b0039d9ac9461c934c9858c88ce1715c6bf4faac84ce2d",
+    "sides_m": [
+      0.05,
+      0.05
+    ],
+    "side_duration_s": 20.0,
+    "transit_duration_s": 20.0,
+    "plan_hz": 100.0,
+    "condition_limit": 100.0,
+    "joint_margin_rad": 0.05,
+    "world_margin_m": 0.005,
+    "self_margin_m": 0.001,
+    "max_reference_speed_rad_s": 0.25,
+    "exclusions": [
+      [
+        "base_plate:0",
+        "base_link:0",
+        "intentional mechanical mounting interface"
+      ],
+      [
+        "base_link:0",
+        "metalink_1_pseudo1_a:0",
+        "same rigid group"
+      ],
+      [
+        "base_link:0",
+        "metalink_1_pseudo1_b:0",
+        "same rigid group"
+      ],
+      [
+        "base_link:0",
+        "metalink_1_pseudo2_a:0",
+        "same rigid group"
+      ],
+      [
+        "base_link:0",
+        "metalink_1_pseudo2_b:0",
+        "same rigid group"
+      ],
+      [
+        "base_link:0",
+        "active_module_a_1:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo1_a:0",
+        "metalink_1_pseudo1_b:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo1_a:0",
+        "metalink_1_pseudo2_a:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo1_a:0",
+        "metalink_1_pseudo2_b:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo1_a:0",
+        "active_module_a_1:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo1_b:0",
+        "metalink_1_pseudo2_a:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo1_b:0",
+        "metalink_1_pseudo2_b:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo1_b:0",
+        "active_module_a_1:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo2_a:0",
+        "metalink_1_pseudo2_b:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo2_a:0",
+        "active_module_a_1:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_1_pseudo2_b:0",
+        "active_module_a_1:0",
+        "same rigid group"
+      ],
+      [
+        "active_module_b_1:0",
+        "metalink_2_pseudo1_a:0",
+        "same rigid group"
+      ],
+      [
+        "active_module_b_1:0",
+        "metalink_2_pseudo1_b:0",
+        "same rigid group"
+      ],
+      [
+        "active_module_b_1:0",
+        "active_module_a_2:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_2_pseudo1_a:0",
+        "metalink_2_pseudo1_b:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_2_pseudo1_a:0",
+        "active_module_a_2:0",
+        "same rigid group"
+      ],
+      [
+        "metalink_2_pseudo1_b:0",
+        "active_module_a_2:0",
+        "same rigid group"
+      ],
+      [
+        "active_module_b_2:0",
+        "force_sensor:0",
+        "same rigid group"
+      ],
+      [
+        "active_module_b_2:0",
+        "massage_tool:0",
+        "same rigid group"
+      ],
+      [
+        "force_sensor:0",
+        "massage_tool:0",
+        "same rigid group"
+      ]
+    ],
+    "warning": "Sampled reference corridor only; no continuous swept-volume or dynamic certification.",
+    "placement": "auto",
+    "search_seeds": 124,
+    "seed_step_rad": 0.3,
+    "transit": "joint-space quintic, all TCP references from FK",
+    "candidates": [
+      {
+        "direction": "pp",
+        "anchor_m": [
+          0.339720612969446,
+          -0.1690656514545909,
+          0.7270654398151954
+        ],
+        "result": "PASS",
+        "reason": null
+      }
+    ],
+    "direction": "pp",
+    "anchor_q_rad": [
+      -0.3000099236327291,
+      0.6000733676142533,
+      -1.2002443670505965
+    ],
+    "corners_m": [
+      [
+        0.339720612969446,
+        -0.1690656514545909,
+        0.7270654398151954
+      ],
+      [
+        0.389720612969446,
+        -0.1690656514545909,
+        0.7270654398151954
+      ],
+      [
+        0.389720612969446,
+        -0.1190656514545909,
+        0.7270654398151954
+      ],
+      [
+        0.339720612969446,
+        -0.1190656514545909,
+        0.7270654398151954
+      ],
+      [
+        0.339720612969446,
+        -0.1690656514545909,
+        0.7270654398151954
+      ]
+    ],
+    "duration_s": 80.0,
+    "planned_samples": 8001,
+    "min_world_sep_bound_m": 0.010000000000000002,
+    "min_self_sep_bound_m": 0.0019997077533500064,
+    "min_joint_margin_rad": 0.12286617557395751,
+    "max_condition": 5.562734380112665,
+    "peak_reference_joint_speed_rad_s": [
+      0.012538013399410453,
+      0.01649275877801983,
+      0.034057668121340264
+    ],
+    "max_ik_residual_mm": 3.848145510099254e-08,
+    "plan_csv_sha256": "abf37347ae57f629cbe9d652fe085b60f5cca908a5f84d2a0619e01ed081ccde"
+  },
+  "reason": "No commands published",
+  "commands_sent": false,
+  "samples": 0,
+  "wall_duration_s": 43.27984025600017
+}

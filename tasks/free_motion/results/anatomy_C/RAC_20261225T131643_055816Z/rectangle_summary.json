@@ -1,0 +1,220 @@
+{
+  "result": "ABORT",
+  "anatomy": "C",
+  "controller": "smm_controllers/CartesianRobustAdaptiveInvDynController",
+  "execute": false,
+  "requested_adaptive": "on",
+  "world": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_control/smm_gazebo_sim/worlds/smm_empty_world.sdf",
+  "world_sha256": "19d94705aca995511296928113c79582581c9969df74a7a998d6b3f00f0919a6",
+  "script_sha256": {
+    "cartesian_rectangle_plan.py": "7efab18fe23b3c658c303f672d96fff38a7a246485dfc19cc9d2fc4c26f2f887",
+    "cartesian_rectangle_benchmark.py": "92ed2e00095325910e1d83f0da2ea49153d8d4f975f807b347be1be461afd93c",
+    "cartesian_model.py": "d0b5fa79f7138ad1c05b4a1c7f9ac3b4a01f4e5be887d296a3faa225d4a0db03"
+  },
+  "warning": "Gazebo simulation only. Declared SDF must be the actual running world. Sampled limits are not an emergency stop; no contact or hardware use.",
+  "controller_parameters": {
+    "joints": [
+      "base_plate__base_link",
+      "active_module_a_1__active_module_b_1",
+      "active_module_a_2__active_module_b_2"
+    ],
+    "fixed_frame": "world",
+    "use_sim_time": true,
+    "hold_initial_position": true,
+    "kinematics_data_dir": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml",
+    "dynamics_data_dir": "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml",
+    "adaptive_enabled": true,
+    "adaptive_deadzone": 0.0015,
+    "kp_position": [
+      200.0,
+      200.0,
+      200.0
+    ],
+    "kd_position": [
+      30.0,
+      30.0,
+      30.0
+    ],
+    "lambda_position": [
+      15.0,
+      15.0,
+      15.0
+    ],
+    "k1_position": [
+      50.0,
+      50.0,
+      50.0
+    ],
+    "k2_position": [
+      50.0,
+      50.0,
+      50.0
+    ],
+    "kp_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "kd_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "lambda_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k1_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "k2_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_gain_position": [
+      50.0,
+      50.0,
+      80.0
+    ],
+    "adaptive_gain_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_leakage_position": [
+      1.5,
+      1.5,
+      1.5
+    ],
+    "adaptive_leakage_orientation": [
+      1.5,
+      1.5,
+      1.5
+    ],
+    "adaptive_rho_initial_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_initial_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_min_position": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_min_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "adaptive_rho_max_position": [
+      50.0,
+      50.0,
+      50.0
+    ],
+    "adaptive_rho_max_orientation": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "condition_soft_limit": 500.0,
+    "condition_hard_limit": 2000.0,
+    "orientation_condition_scaling": true,
+    "operational_dynamics_method": "exact_with_damped_fallback",
+    "operational_damping": 0.05,
+    "task_acceleration_scale": 0.5,
+    "tanh_kappa": 25.0,
+    "enforce_velocity_limits": true,
+    "joint_velocity_limits": [
+      4.0841,
+      4.0841,
+      4.0841
+    ],
+    "joint_effort_limits": [
+      80.0,
+      55.0,
+      55.0
+    ],
+    "update_rate": 1000,
+    "publish_full_debug_state": true,
+    "publish_current_state": true,
+    "publish_desired_state": true,
+    "publish_error_state": true
+  },
+  "urdf_sha256": "1e7c5424abc200122177d9b13e6f938055629c081edea10f76a0ae22f74b289c",
+  "synthesis_sha256": {
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/Mscomi0.yaml": "e30fd8e96a7f5f46c5ed87ae835750fe645e5b1c1b0d6a180be3de4a0f797904",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/active_joint_names.yaml": "500c4e5cc053f8b15894fc05acfe394583ab170e940407a3035fa400842a5a3a",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/assembly.yaml": "e64f8dcf1fc90e7f4e41bd7a8b7847261244f0341be84767cce22fece8423123",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/generated_gz_ros2_control.xacro": "a98d6a021e32990a7e8c10a95824a75d9c84f11478a1f06b9f1d83464c31ac92",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/generated_smm_controllers.yaml": "648f349a941f2d3f47f84962442b972a6cc973fcf3e9b84d146efb3a17e5aa63",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/gsai0.yaml": "039a6029c14f9809f2eb073684c70c046c62dac3165cc0ed2889da6ea86dd751",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/gsli0.yaml": "d138b9df06f107acbebe6465ae31a001b097a9b6d70a717f46eb60ed169730dc",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/gspj0.yaml": "1b03eba4c0e6f511df6fb199e79022135e9826eb5f435909c30168cd5216ebd2",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/gst0.yaml": "8aa0c5ea0dffe55f448a42439e77a5585b295679b42c5ba850a1f8366db25b69",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/q_pj_anat.yaml": "0f994f7e7b8f3e276e5ef9081b339f07526e0fd48619697e2dba1aea378aae5b",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/xi_ai_anat.yaml": "90c4e69c3b81bf18a315bb501a674dfe24700a937f7f8bdf0c7fafc66701e2f3",
+    "/home/nikos/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml/xi_pj_anat.yaml": "f375a54fd0cef5d56de094003be88583cf5c68df4e54ec810d32df82df3e4b4f"
+  },
+  "joint_names": [
+    "base_plate__base_link",
+    "active_module_a_1__active_module_b_1",
+    "active_module_a_2__active_module_b_2"
+  ],
+  "effort_guard_Nm": [
+    80.0,
+    55.0,
+    55.0
+  ],
+  "velocity_guard_rad_s": [
+    0.3,
+    0.3,
+    0.3
+  ],
+  "diagnostic_topics": {
+    "adaptive_rho": {
+      "topic": "/smm_cartesian_controller/adaptive_rho",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "adaptive_wrench": {
+      "topic": "/smm_cartesian_controller/adaptive_wrench",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "nominal_wrench": {
+      "topic": "/smm_cartesian_controller/nominal_wrench",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "robust_wrench": {
+      "topic": "/smm_cartesian_controller/robust_wrench",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "sliding_variable": {
+      "topic": "/smm_cartesian_controller/sliding_variable",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "jacobian_singular_values": {
+      "topic": "/smm_cartesian_controller/jacobian_singular_values",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "jacobian_column_norms": {
+      "topic": "/smm_cartesian_controller/jacobian_column_norms",
+      "type": "sensor_msgs/msg/JointState"
+    },
+    "kinematic_manipulability_ellipsoid_trans_ndof": {
+      "topic": "/smm/kinematic_manipulability_ellipsoid_trans_ndof",
+      "type": "smm_metrics/msg/ManipulabilityEllipsoid"
+    }
+  },
+  "reason": "Joint velocity guard: measured=[0.010570179871707934, 0.005248453331026956, -0.9252429685920075] rad/s, limits=[0.3, 0.3, 0.3] rad/s",
+  "commands_sent": false,
+  "samples": 0,
+  "wall_duration_s": 0.21896549299708568
+}

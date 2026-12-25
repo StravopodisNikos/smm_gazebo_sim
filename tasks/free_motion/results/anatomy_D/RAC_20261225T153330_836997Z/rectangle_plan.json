@@ -1,0 +1,236 @@
+{
+  "result": "PASS",
+  "joint_names": [
+    "base_plate__base_link",
+    "active_module_a_1__active_module_b_1",
+    "active_module_a_2__active_module_b_2"
+  ],
+  "home_q_rad": [
+    -0.30021743457251643,
+    0.6003564893466039,
+    -1.1999143958899485
+  ],
+  "home_tcp_m": [
+    0.2585781572255187,
+    -0.4313730850901748,
+    0.5497548369774088
+  ],
+  "anchor_m": [
+    0.2585781572255187,
+    -0.4313730850901748,
+    0.5497548369774088
+  ],
+  "world_sha256": "2277326653cd48ff04b0039d9ac9461c934c9858c88ce1715c6bf4faac84ce2d",
+  "sides_m": [
+    0.05,
+    0.05
+  ],
+  "side_duration_s": 20.0,
+  "transit_duration_s": 20.0,
+  "plan_hz": 100.0,
+  "condition_limit": 100.0,
+  "joint_margin_rad": 0.05,
+  "world_margin_m": 0.005,
+  "self_margin_m": 0.001,
+  "max_reference_speed_rad_s": 0.25,
+  "exclusions": [
+    [
+      "base_plate:0",
+      "base_link:0",
+      "intentional mechanical mounting interface"
+    ],
+    [
+      "base_link:0",
+      "metalink_1_pseudo1_a:0",
+      "same rigid group"
+    ],
+    [
+      "base_link:0",
+      "metalink_1_pseudo1_b:0",
+      "same rigid group"
+    ],
+    [
+      "base_link:0",
+      "metalink_1_pseudo2_a:0",
+      "same rigid group"
+    ],
+    [
+      "base_link:0",
+      "metalink_1_pseudo2_b:0",
+      "same rigid group"
+    ],
+    [
+      "base_link:0",
+      "active_module_a_1:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo1_a:0",
+      "metalink_1_pseudo1_b:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo1_a:0",
+      "metalink_1_pseudo2_a:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo1_a:0",
+      "metalink_1_pseudo2_b:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo1_a:0",
+      "active_module_a_1:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo1_b:0",
+      "metalink_1_pseudo2_a:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo1_b:0",
+      "metalink_1_pseudo2_b:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo1_b:0",
+      "active_module_a_1:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo2_a:0",
+      "metalink_1_pseudo2_b:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo2_a:0",
+      "active_module_a_1:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_1_pseudo2_b:0",
+      "active_module_a_1:0",
+      "same rigid group"
+    ],
+    [
+      "active_module_b_1:0",
+      "metalink_2_pseudo1_a:0",
+      "same rigid group"
+    ],
+    [
+      "active_module_b_1:0",
+      "metalink_2_pseudo1_b:0",
+      "same rigid group"
+    ],
+    [
+      "active_module_b_1:0",
+      "active_module_a_2:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_2_pseudo1_a:0",
+      "metalink_2_pseudo1_b:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_2_pseudo1_a:0",
+      "active_module_a_2:0",
+      "same rigid group"
+    ],
+    [
+      "metalink_2_pseudo1_b:0",
+      "active_module_a_2:0",
+      "same rigid group"
+    ],
+    [
+      "active_module_b_2:0",
+      "force_sensor:0",
+      "same rigid group"
+    ],
+    [
+      "active_module_b_2:0",
+      "massage_tool:0",
+      "same rigid group"
+    ],
+    [
+      "force_sensor:0",
+      "massage_tool:0",
+      "same rigid group"
+    ]
+  ],
+  "warning": "Sampled reference corridor only; no continuous swept-volume or dynamic certification.",
+  "placement": "auto",
+  "search_seeds": 124,
+  "seed_step_rad": 0.3,
+  "transit": "joint-space quintic, all TCP references from FK",
+  "candidates": [
+    {
+      "direction": "pp",
+      "anchor_m": [
+        0.2585781572255187,
+        -0.4313730850901748,
+        0.5497548369774088
+      ],
+      "result": "FAIL",
+      "reason": "side_3, t=48.500s: IK residual 0.140 mm"
+    },
+    {
+      "direction": "pn",
+      "anchor_m": [
+        0.2585781572255187,
+        -0.4313730850901748,
+        0.5497548369774088
+      ],
+      "result": "PASS",
+      "reason": null
+    }
+  ],
+  "direction": "pn",
+  "anchor_q_rad": [
+    -0.30021743457251643,
+    0.6003564893466039,
+    -1.1999143958899485
+  ],
+  "corners_m": [
+    [
+      0.2585781572255187,
+      -0.4313730850901748,
+      0.5497548369774088
+    ],
+    [
+      0.3085781572255187,
+      -0.4313730850901748,
+      0.5497548369774088
+    ],
+    [
+      0.3085781572255187,
+      -0.4813730850901748,
+      0.5497548369774088
+    ],
+    [
+      0.2585781572255187,
+      -0.4813730850901748,
+      0.5497548369774088
+    ],
+    [
+      0.2585781572255187,
+      -0.4313730850901748,
+      0.5497548369774088
+    ]
+  ],
+  "duration_s": 80.0,
+  "planned_samples": 8001,
+  "min_world_sep_bound_m": 0.010000000000000002,
+  "min_self_sep_bound_m": 0.001996302266959863,
+  "min_joint_margin_rad": 0.25008560411005054,
+  "max_condition": 54.50243537180398,
+  "peak_reference_joint_speed_rad_s": [
+    0.010918957843536702,
+    0.02943478080536029,
+    0.06947940661775769
+  ],
+  "max_ik_residual_mm": 1.4849700317385764e-08,
+  "plan_csv_sha256": "6c495aea3ebcf6c31df1d7c59a97d615f2332e79eab4ba2d13941844dd4f848e"
+}

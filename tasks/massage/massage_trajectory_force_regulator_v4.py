@@ -312,14 +312,27 @@ class StrokeSupervisor:
             lateral_warning = np.clip((lateral_mm-SLOW_LATERAL_MM)/(RECOVERY_LATERAL_MM-SLOW_LATERAL_MM),0.,1.)
             tangent_warning = np.clip((ft/TANGENTIAL_FORCE_LIMIT-.5)/.3,0.,1.)
             desired = 1.-.75*float(max(force_warning,lateral_warning,tangent_warning))
-            # Immediately decelerate; ramp acceleration after recoveries.
-            self.scale = min(desired,self.scale+dt)
-            if not new_force: self.scale = 0.
+            # Immediately decelerate when tracking deteriorates.
+            # Gradually accelerate when tracking is satisfactory.
+            self.scale = min(desired, self.scale + dt)
+
+            # The latest sufficiently fresh force measurement can be
+            # reused by consecutive trajectory execution cycles.
+            #
+            # Do not reset the speed scale on duplicate timestamps.
+            # Measurement freshness is enforced by snapshot().
+            # The normal regulator still integrates only distinct
+            # force samples.
+
             self.state = 'SLOW' if self.scale < .999 else 'TRACK'
-            self.phase_time = min(self.duration,self.phase_time+self.scale*dt)
-        if self.elapsed-self.phase_time >= MAX_EXTRA_STROKE_S:
-            self.stop_reason = 'Total adaptive stroke time budget exhausted'
-        return self.progress
+
+            self.phase_time = min(
+                self.duration,
+                self.phase_time + self.scale * dt
+            )
+            if self.elapsed-self.phase_time >= MAX_EXTRA_STROKE_S:
+                self.stop_reason = 'Total adaptive stroke time budget exhausted'
+            return self.progress
 
     def summary(self):
         return dict(elapsed_s=self.elapsed,virtual_elapsed_s=self.phase_time,
