@@ -291,6 +291,20 @@ configuration. Only set `run_synthesis:=false` when the existing generated
 files are known to belong to the desired anatomy. The task is free motion,
 so the massage force pipeline and contact environment are not necessary.
 
+In another terminal the loaded controller can be verified by:
+
+```bash
+  source ~/ros2_ws/install/setup.bash
+
+  ros2 control list_controllers
+
+  ros2 param get /smm_cartesian_controller adaptive_enabled
+
+  ros2 param dump /smm_cartesian_controller
+```
+
+We expect the RAC plugin to be active and adaptive_enabled to be True.
+
 The current 3-DOF active-joint order is:
 
 1. `base_plate__base_link`
@@ -343,12 +357,12 @@ performs a stationary validation window before planning and execution.
 
 Use Terminal 2; re-establish the variables from Section 1 if it is new.
 `ANATOMY` is an experiment label, not a selector for synthesis parameters.
-For example, `D2` identifies a new successfully reported anatomy after an
+For example, `XXX` identifies a new successfully reported anatomy after an
 unfavorable D trial. Use a new label for a materially different synthesis.
 
 ```bash
 cd "$TASK"
-ANATOMY=D2
+ANATOMY=XXX
 ADAPTIVE=on
 
 ARGS=(
@@ -751,46 +765,13 @@ shut down on executor failure and leave the visualizers open on success.
 `home_q` here is a **launch argument forwarded to initial joint positions**,
 unlike the standalone Python `--home-q` option (offline only).
 
-## 13. Experimental status and comparison protocol
+## 13. Video demonstration
 
-| Anatomy | Task | Controller configuration | Result |
-| --- | --- | --- | --- |
-| C | 50 × 50 mm square, 20 s/side, direction `np` | Kp=200, Kd=30, adaptive OFF | PASS — archived summary and CSV verified |
-| D (original candidate) | 50 × 50 mm square, direction `pn` | Fixed-robust trials; later adaptive tuning attempted | Approach and subsequent square tracking failures reported; not a completed PASS |
-| D2 (new synthesis) | 50 × 50 mm square, 20 s/side, automatic placement | RAC v2 adaptive ON requested | PASS reported by operator; exact live gains, pose and tracking statistics to be confirmed from saved run |
+Robust Adaptive Controller (RAC) executing a Cartesian rectangular
+trajectory on a synthesized 3-DOF SMM anatomy.
 
-Measured results for the archived C baseline:
+The demonstration presents continuous trajectory tracking in Gazebo
+and real-time visualization of the executed TCP path in RViz.
 
-| Metric | Value |
-| --- | ---: |
-| RMS TCP tracking error (rectangle edges) | 1.039 mm |
-| Mean TCP tracking error | 0.886 mm |
-| Maximum TCP tracking error | 1.779 mm |
-| 95th percentile error | 1.707 mm |
-| Final logged positioning error | 0.018 mm |
-| Maximum measured Jacobian condition number | 9.731 |
-| Maximum absolute commanded joint effort | [0.029, 0.955, 0.303] Nm |
-| Peak joint tracking error over logged run | 0.02386 rad |
+[![RAC Simulation Demonstration]( <img width="1147" height="855" alt="rac_rectangle_path" src="https://github.com/user-attachments/assets/6a852c1c-65e0-49f8-8d39-24122d6c3e40" /> )](https://github.com/user-attachments/assets/c420fcd9-9105-4264-abfb-f711e990aa1c)
 
-C and D2 demonstrate the working procedure, but they do **not** yet establish
-that a single gain profile or adaptation alone produces improved performance
-across anatomies. C had different nominal gains and adaptation disabled. D2's
-exact numeric metrics were not available when this README was prepared.
-Do not report an unmeasured result for Anatomy E or generalize these two
-successes into a claim of anatomy-independent closed-loop stability.
-
-For the PhD campaign:
-
-1. Freeze one common parameter set (start with RAC v2) and the permanent world.
-2. Select distinct synthesized anatomies, retaining their source parameters.
-3. Screen and record each home/corner/direction. Use an identical world path
-   when simultaneously feasible, otherwise report morphology-specific placement.
-4. Repeat the same task per anatomy with adaptation OFF and ON, respawning
-   with the same model, home, other gains, path, timing and environment.
-5. Compare RMS/peak/p95 TCP error, joint tracking and torque effort, condition,
-   adaptive gain/wrench, completion rate and abort reasons. Use repeated trials
-   and report offline feasibility failures separately from runtime failures.
-6. Record task speed and distinguish simulated time from elapsed wall time.
-
-The detailed mathematical development, stability considerations and scientific
-comparison will be documented in the separate RAC LaTeX technical report.
