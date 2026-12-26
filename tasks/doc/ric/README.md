@@ -1,4 +1,4 @@
-# RIC-R6 — SMM compliant massage task
+# RIC — SMM compliant massage task
 
 **Package:** `smm_gazebo_sim`  
 **Controller:** `smm_controllers/CartesianRobustImpedanceController`  
@@ -15,7 +15,7 @@ environment applies contact forces to the tool; a simulated K3D40
 force/torque sensor measures the transmitted loads. A sensor processing
 node compensates payload gravity and transforms the measured force into
 world coordinates. An outer force regulator adjusts the Cartesian
-reference followed by the inner RIC-R6 controller.
+reference followed by the inner RIC controller.
 
 > Simulation benchmark only. The compliant environment is a reduced-order
 > contact model, not a validated human tissue model. The current task
@@ -235,7 +235,7 @@ create a fresh preparation rather than overriding failed checks.
 
 ## 7. Controller and environment settings
 
-The existing RIC-R6 reference configuration for the 3-DOF experiment is:
+The existing RIC reference configuration for the 3-DOF experiment is:
 
 | Parameter | Value per position axis |
 | --- | --- |
