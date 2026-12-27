@@ -76,7 +76,6 @@ CONFIRM_S = .25             # simulation seconds with positive normal force
 BASELINE_S = 1.0
 BASELINE_STD_N = .15
 RELEASE_N = .5
-APPROACH_S = 20.
 DESCENT_S = 8.
 STEP_S = .6
 STEP_HOLD_S = .4
@@ -108,7 +107,127 @@ def configure_force_limits(target, tangent_limit, peak_headroom=3.5):
     PEAK_RAW_LIMIT = PEAK_CORRECTED_LIMIT + EARLY_FORCE_LIMIT
 
 
-def check_force(F, baseline, n, free_force, regulation_enabled, stroke_enabled=False):
+
+class PrecontactForceGuard:
+    """
+    Two-level simulation-only precontact force supervision.
+
+    Isolated force transients are permitted only during
+    well-separated free-space motion.
+
+    Repeated sensor timestamps are not treated as new samples.
+    """
+
+    HARD_LIMIT_N = 2.0
+    PERSISTENCE_S = 0.080
+    MIN_CLEARANCE_M = 0.020
+
+    def __init__(self):
+        self.events = 0
+        self.reset()
+
+    def reset(self):
+        self.last_stamp = None
+        self.high_since = None
+        self.first_seen = None
+        self.peak = 0.0
+
+    def check(self, mag, stamp, now, gap_m):
+
+        # Independent instantaneous hard limit.
+        require(
+            mag <= self.HARD_LIMIT_N,
+            f'Hard precontact force guard: {mag:.3f} N'
+        )
+
+        # Preserve the original strict guard near the surface
+        # or when geometric clearance is unavailable.
+        if (
+            gap_m is None
+            or not math.isfinite(gap_m)
+            or gap_m <= self.MIN_CLEARANCE_M
+        ):
+            require(
+                mag <= EARLY_FORCE_LIMIT,
+                f'Unexpected precontact force near surface: {mag:.3f} N'
+            )
+            self.reset()
+            return
+
+        require(
+            math.isfinite(stamp) and math.isfinite(now),
+            'Invalid precontact force timestamp'
+        )
+
+        if self.last_stamp is not None:
+            require(
+                stamp >= self.last_stamp - 1e-9,
+                'Precontact force timestamp moved backwards'
+            )
+
+            # Duplicate sample: do not advance persistence
+            # using a repeated sensor measurement.
+            if stamp <= self.last_stamp + 1e-9:
+                if self.high_since is not None:
+                    require(
+                        now - self.first_seen < self.PERSISTENCE_S,
+                        'Precontact force excursion unresolved: '
+                        'waiting for fresh sensor feedback'
+                    )
+                return
+
+        self.last_stamp = stamp
+
+        # Force has returned to the acceptable region.
+        if mag <= EARLY_FORCE_LIMIT:
+            if self.high_since is not None:
+                print(
+                    f'PRECONTACT TRANSIENT CLEARED: '
+                    f'peak={self.peak:.3f} N, '
+                    f'events={self.events}',
+                    flush=True
+                )
+
+            self.high_since = None
+            self.first_seen = None
+            self.peak = 0.0
+            return
+
+        # First above-threshold sample.
+        if self.high_since is None:
+            self.high_since = stamp
+            self.first_seen = now
+            self.peak = mag
+            self.events += 1
+
+            print(
+                f'PRECONTACT TRANSIENT: '
+                f'force={mag:.3f} N, '
+                f'gap={1000.0 * gap_m:.1f} mm',
+                flush=True
+            )
+            return
+
+        # Persistent abnormal force.
+        self.peak = max(self.peak, mag)
+
+        duration = stamp - self.high_since
+
+        require(
+            duration < self.PERSISTENCE_S,
+            f'Persistent precontact force: '
+            f'{mag:.3f} N for {1000.0 * duration:.1f} ms'
+        )
+
+
+def check_force(
+    F, baseline, n, free_force,
+    regulation_enabled, stroke_enabled=False,
+    precontact_guard=None,
+    force_stamp=None,
+    now=None,
+    center_gap_m=None
+):
     """Independent raw, corrected normal, tangential and combined-force guards."""
     F = np.asarray(F, dtype=float)
     require(F.shape == (3,) and np.isfinite(F).all(), 'Invalid force feedback')
@@ -118,7 +237,20 @@ def check_force(F, baseline, n, free_force, regulation_enabled, stroke_enabled=F
     mag = float(np.linalg.norm(F))
     require(mag <= raw_limit, f'Absolute force guard: {mag:.3f} N > {raw_limit:.3f} N')
     if free_force:
-        require(mag <= EARLY_FORCE_LIMIT, f'Unexpected precontact force: {mag:.3f} N')
+        if precontact_guard is None:
+            require(
+                mag <= EARLY_FORCE_LIMIT,
+                f'Unexpected precontact force: {mag:.3f} N'
+            )
+        else:
+            precontact_guard.check(
+                mag,
+                force_stamp,
+                now,
+                center_gap_m
+            )
+    elif precontact_guard is not None:
+        precontact_guard.reset()
     if baseline is not None and not free_force:
         dF = F - baseline
         require(np.isfinite(dF).all(), 'Nonfinite baseline-corrected force')
@@ -462,6 +594,14 @@ class Corridor:
 
 def load(a):
     base,normal=m08.load(a)
+    report,_,_,data,home,_,_=base
+    if getattr(a,'start_mode','home')=='hover':
+        require(np.allclose(data['approach']['q'],home,atol=1e-8,rtol=0.)
+                and np.allclose(data['hover']['q'][0],home,atol=1e-8,rtol=0.),
+                'Hover start requested but the screened approach is not stationary at hover')
+    normal[-1]['start_mode']=getattr(a,'start_mode','home')
+    normal[-1]['executed_approach_duration_s']=(
+        0. if getattr(a,'start_mode','home')=='hover' else float(data['approach']['t'][-1]))
     corridor=Corridor(a,base,normal)
     return base,normal,corridor
 
@@ -562,12 +702,25 @@ def run(a,plan):
     rclpy.init(args=[]);node=Node('massage_trajectory_force_regulator')
     states={};received={};sim=[None];last_clock_wall=[time.monotonic()];clock_error=[False]
     pub=None;sent=False;rows=[];logfile=None;writer=None;baseline=None;start=None
+    # Optional, read-only stream carrying the actual force feedback used by M09
+    # (after gravity compensation and local bias subtraction). Original stamp.
+    # Do NOT publish commands on this topic or feed it back into the controller.
+    viz_pub=(node.create_publisher(WrenchStamped,'/massage/visualization/contact_wrench',
+                                    qos_profile_sensor_data)
+             if getattr(a,'visualize_contact_force',False) and a.execute else None)
+    last_viz_stamp=None
+    start_mode=getattr(a,'start_mode','home')
     regulation_enabled=False;regulation_pass=False;regulation_reason=None
     progress=0.;last_progress=0.;bias_us=None;bias_values=None;stroke_pass=False;stroke_reason=None
     supervisor=None;stroke_enabled=False
     result='ABORT';reason='Not completed';last_tick=None;last_q=None;last_h=None;event=None
     metadata=dict(result='RUNNING',script_version='M09-v4-compliant',execute=a.execute,offline_plan=info,
                   compliant_environment=a.compliant_manifest,
+                  start_mode=start_mode,spawn_q_rad=home.tolist(),
+                  force_visualization=dict(enabled=viz_pub is not None,
+                      topic='/massage/visualization/contact_wrench',
+                      convention='environment-on-tool, world, baseline-corrected, original sensor stamp',
+                      scope='confirmed contact regulation/hold/stroke only'),
                   planned_urdf_sha256=m06.digest(a.urdf),sdf_sha256=m06.digest(a.sdf),
                   approach_plan_sha256=m06.digest(a.plan_dir/'approach_plan.json'),
                   force_regulator=dict(target_N=TARGET_N,tolerance_N=FORCE_TOL_N,hold_s=HOLD_S,
@@ -642,14 +795,37 @@ def run(a,plan):
         v=c-p0-robot.radius*n; g=float(n@v); lateral=float(np.linalg.norm(v-g*n))
         return W,p,J,Jc,g,lateral
 
-    def snapshot(contact=False,free_force=True):
-        require(all(fresh(k) for k in ('p','joint','condition','tau','force')),'Missing/stale telemetry')
-        for k in ('p','force'):require(states[k].header.frame_id=='world',f'Unexpected {k} frame')
+    def telemetry_error():
+        # Check message reception freshness.
+        for k in ('p','joint','condition','tau','force'):
+            if not fresh(k):
+                return f'Missing/stale {k} telemetry'
+
+        # Check the actual measurement timestamps.
         for k in ('p','joint','force','tau'):
-            stamp=states[k].header.stamp;s=stamp.sec+stamp.nanosec*1e-9;age=sim[0]-s
-            if k=='tau' and not (-.05<=age<=a.feedback_timeout_s):
-                require(-.05<=time.time()-s<=2.,'Invalid/stale torque wall stamp')
-            else:require(-.05<=age<=(.10 if k=='force' else a.feedback_timeout_s),f'Invalid/stale {k} stamp: {age:.3f}s')
+            stamp = states[k].header.stamp
+            st = stamp.sec + stamp.nanosec * 1e-9
+            age = sim[0] - st
+
+            if k == 'tau' and not (-.05 <= age <= a.feedback_timeout_s):
+                if not (-.05 <= time.time()-st <= 2.):
+                    return 'Invalid/stale torque wall stamp'
+
+            elif not (-.05 <= age <= (.10 if k == 'force' else a.feedback_timeout_s)):
+                return f'Invalid/stale {k} stamp: {age:.3f}s'
+
+        return None
+
+    def snapshot(contact=False,free_force=True):
+        issue = telemetry_error()
+        require(issue is None, issue)
+
+        for k in ('p','force'):
+            require(
+                states[k].header.frame_id == 'world',
+                f'Unexpected {k} frame'
+            )
+
         p=m06.xyz(states['p'].pose.position);q=m06.ordered(states['joint'],names,'position')
         dq=m06.ordered(states['joint'],names,'velocity');tau=m06.ordered(states['tau'],names,'effort')
         F=m06.xyz(states['force'].wrench.force);cond=float(states['condition'].data)
@@ -670,8 +846,107 @@ def run(a,plan):
         return dict(p=p,q=q,dq=dq,tau=tau,F=F,cond=cond,g=g,lateral=lateral,world=world,selfgap=selfgap,
                     free_force=free_force,force_stamp=states['force'].header.stamp.sec+1e-9*states['force'].header.stamp.nanosec)
 
+    precontact_guard = PrecontactForceGuard()
+
     def force_guards(s):
-        check_force(s['F'], baseline, n, s['free_force'], regulation_enabled, stroke_enabled)
+        check_force(
+            s['F'],
+            baseline,
+            n,
+            s['free_force'],
+            regulation_enabled,
+            stroke_enabled,
+            precontact_guard=precontact_guard,
+            force_stamp=s['force_stamp'],
+            now=sim[0],
+            center_gap_m=s.get('g')
+        )
+
+    def wait_stationary_home(expected_publishers):
+        # This function is permitted only before task commands.
+        require(not sent, 'Startup synchronization after command publication')
+
+        deadline = time.monotonic() + a.wall_startup_s
+        begin = None
+        last_check = None
+        last_report = 0.
+        issue = 'Waiting for feedback'
+
+        print(
+            'Waiting for timestamp-valid stationary feedback...',
+            flush=True
+        )
+
+        while True:
+            require(
+                time.monotonic() < deadline,
+                f'Startup synchronization timed out: {issue}'
+            )
+
+            spin()
+            issue = telemetry_error()
+
+            # Restart stationary validation if feedback is stale.
+            if issue is not None:
+                begin = None
+                last_check = None
+
+                if time.monotonic() - last_report >= 2.:
+                    print(f'STARTUP WAIT: {issue}', flush=True)
+                    last_report = time.monotonic()
+
+                continue
+
+            now = sim[0]
+
+            if last_check is not None and now-last_check < 1/HZ-1e-8:
+                continue
+
+            # Restart the stationary window after a timing gap.
+            if last_check is None or now-last_check > .10:
+                begin = now
+
+            require(
+                node.count_publishers(command) == expected_publishers,
+                'Unexpected Cartesian reference publisher during startup'
+            )
+
+            # Preserve all existing geometric and force guards.
+            s = snapshot()
+            force_guards(s)
+
+            require(
+                np.max(abs(s['q']-home)) <= .001
+                and np.linalg.norm(s['p']-home_p) <= .001
+                and np.max(abs(s['dq'])) <= .01,
+                'Robot not settled at M05 home; restart Gazebo'
+            )
+
+            last_check = now
+            issue = 'Waiting for continuous 0.5 sim s of valid feedback'
+
+            if now-begin >= .5:
+                print('STARTUP TELEMETRY PASS', flush=True)
+                return s
+
+    def publish_contact_visualization(s,dF):
+        # A distinct original sensor sample, already checked by the controller
+        # supervisor. Do not retain a misleading contact arrow outside contact.
+        nonlocal viz_pub,last_viz_stamp
+        if viz_pub is None or s['force_stamp']==last_viz_stamp:
+            return
+        try:
+            msg=WrenchStamped()
+            msg.header=states['force'].header
+            msg.wrench.force.x,msg.wrench.force.y,msg.wrench.force.z=map(float,dF)
+            viz_pub.publish(msg)
+            last_viz_stamp=s['force_stamp']
+        except Exception as exc:
+            # Visualizations are not required for motion; do not make a
+            # read-only diagnostic publisher part of the task safety chain.
+            print(f'CONTACT VISUALIZATION DISABLED: {exc}',flush=True)
+            node.destroy_publisher(viz_pub)
+            viz_pub=None
 
     def next_tick():
         nonlocal last_tick
@@ -775,6 +1050,11 @@ def run(a,plan):
             # Check every actual interpolated reference; free-space rows keep all collision pairs.
             corridor.check(q,progress,h,contact,2.5e-5)
         publish(q,h)
+        # dF and the original force timestamp correspond to the observed sample
+        # BEFORE advancing surface progress, not the next desired target.
+        if (reg is not None and not free_force and baseline is not None
+                and row['delta_normal_N']>=CONTACT_N and s['g']<=CONTACT_NEAR_M):
+            publish_contact_visualization(s,dF)
         return s,False
 
     def settled(q,stage,h=None,contact=False,free_force=True,dwell=.5):
@@ -789,15 +1069,22 @@ def run(a,plan):
             require(sim[0]-begin<=10.,f'{stage}: endpoint failed to settle')
 
     def approach(reverse=False):
+        if start_mode=='hover':
+            # load() proved this is a stationary screened approach, and the
+            # live stationary preflight checked the actual spawn against home.
+            print('HOVER START: no home transfer required' if not reverse
+                  else 'HOVER RETURN: initial hover reached; no home transfer',flush=True)
+            return
         d=data['approach'];stage='return_home' if reverse else 'approach';begin=sim[0];report_next=0.
-        print(f'START {stage.upper()} ({APPROACH_S:.1f} sim s)',flush=True)
+        duration=float(d['t'][-1])
+        print(f'START {stage.upper()} ({duration:.1f} sim s)',flush=True)
         while True:
-            next_tick();elapsed=min(APPROACH_S,sim[0]-begin);u=elapsed/APPROACH_S
+            next_tick();elapsed=min(duration,sim[0]-begin);u=elapsed/duration
             q,_,_=m06.target(robot,d,(1-u if reverse else u)*d['t'][-1])
             tick(q,stage)
             if elapsed>=report_next:
-                print(f'{stage} {elapsed:.1f}/{APPROACH_S:.1f}s: error={rows[-1]["error_mm"]:.3f} mm',flush=True);report_next+=2.
-            if elapsed>=APPROACH_S:break
+                print(f'{stage} {elapsed:.1f}/{duration:.1f}s: error={rows[-1]["error_mm"]:.3f} mm',flush=True);report_next+=2.
+            if elapsed>=duration:break
         settled(q,stage+'_settle')
 
     def normal_move(h0,h1,duration,stage,free_force=True,search=False):
@@ -872,21 +1159,13 @@ def run(a,plan):
         p=params(ns,['use_external_wrench',*gains]);metadata['controller_parameters']=p
         require(p['use_external_wrench'] is False,'Keep use_external_wrench=false: outer force loop changes only TCP position')
         for key,val in gains.items():
-            v=np.asarray(p[key],float);require(v.shape==(3,) and np.allclose(v,val,atol=1e-9,rtol=0),f'Unexpected RIC-R6 {key}: {v}')
+            v=np.asarray(p[key],float);require(v.shape==(3,) and np.allclose(v,val,atol=1e-9,rtol=0),f'Unexpected RIC {key}: {v}')
         xml=params('/robot_state_publisher',['robot_description'])['robot_description']
         m06.check_live_model(a.urdf,xml,names,home);(a.out/'live_robot.urdf').write_text(xml)
         metadata['live_urdf_sha256']=m06.digest(a.out/'live_robot.urdf')
-        deadline=time.monotonic()+a.wall_startup_s
-        while not all(fresh(k) for k in ('p','joint','condition','tau','force')):
-            require(time.monotonic()<deadline,'Timed out waiting for pose/joint/torque/force telemetry');spin()
-        require(node.count_publishers(command)==0,'Stop all Cartesian reference publishers')
-        begin=sim[0]
-        while sim[0]-begin<.5:
-            next_tick();s=snapshot();force_guards(s)
-            require(np.max(abs(s['q']-home))<=.001 and np.linalg.norm(s['p']-home_p)<=.001 and np.max(abs(s['dq']))<=.01,
-                    'Robot not settled at M05 home; restart Gazebo')
+        s=wait_stationary_home(0)
         metadata['home_check']=dict(q_rad=s['q'].tolist(),tcp_m=s['p'].tolist(),force_N=s['F'].tolist())
-        print('M09 LIVE PREFLIGHT PASS: RIC-R6, stable home, full stroke corridor screened',flush=True)
+        print('M09 LIVE PREFLIGHT PASS: RIC, stable initial configuration, full stroke corridor screened',flush=True)
         if not a.execute:
             result='PREFLIGHT_PASS';reason='No commands published'
         else:
@@ -894,6 +1173,7 @@ def run(a,plan):
             deadline=time.monotonic()+30
             while pub.get_subscription_count()==0:
                 require(time.monotonic()<deadline,'No controller reference subscriber');spin()
+            s=wait_stationary_home(1)
             logfile=csvpath.open('w',newline='');start=sim[0];last_tick=None
             approach();hover=info['hover_gap_m']
             print('START DESCENT to 3 mm precontact offset',flush=True)
@@ -1006,19 +1286,21 @@ def run(a,plan):
             if progress>1e-9:
                 travel(progress,0.,hover,HOVER_RETURN_S,'hover_return')
             approach(reverse=True)
+            destination='initial hover' if start_mode=='hover' else 'home'
             if stroke_pass:
-                result='PASS';reason=f'{TARGET_N:g} N tangential stroke passed, force released, returned home'
+                result='PASS';reason=f'{TARGET_N:g} N tangential stroke passed, force released, returned to {destination}'
             elif regulation_pass:
-                result='STROKE_FAIL';reason=str(stroke_reason)+'; retracted and returned home'
+                result='STROKE_FAIL';reason=str(stroke_reason)+f'; retracted and returned to {destination}'
             elif confirmed:
-                result='REGULATION_FAIL';reason=str(regulation_reason)+'; retracted and returned home'
+                result='REGULATION_FAIL';reason=str(regulation_reason)+f'; retracted and returned to {destination}'
             else:
-                result='NO_CONTACT';reason='No sustained force signature within bounded search; retracted and returned home'
+                result='NO_CONTACT';reason=f'No sustained force signature within bounded search; retracted and returned to {destination}'
     except KeyboardInterrupt:reason='Interrupted by operator'
     except Exception as exc:reason=str(exc)
     finally:
         if logfile:logfile.close()
         if pub is not None:node.destroy_publisher(pub)
+        if viz_pub is not None:node.destroy_publisher(viz_pub)
         metadata.update(result=result,reason=reason,commands_sent=sent,samples=len(rows),
                         warning='Sampled simulation test only; force measured through K3D40 pipeline with local bias subtraction, not independently calibrated contact pressure or collision-event measurement. Abort stops publishing, not the effort controller; pause/stop Gazebo. No human-contact use.')
         if supervisor is not None:
@@ -1056,6 +1338,10 @@ def main():
     ap.add_argument('--out',type=Path,required=True)
     mode=ap.add_mutually_exclusive_group();mode.add_argument('--execute',action='store_true');mode.add_argument('--offline-only',action='store_true')
     ap.add_argument('--plot',action='store_true')
+    ap.add_argument('--start-mode',choices=['home','hover'],default='home')
+    ap.add_argument('--visualize-contact-force',action='store_true',
+                    help='Publish verified, corrected contact feedback for RViz only')
+
     ap.add_argument('--normal-force',type=float,default=5.,help='Desired outward normal force [N], 1.0 to 5.0')
     ap.add_argument('--tangential-force-limit',type=float,default=10.,
                     help='Maximum corrected tangential reaction [N], 1.5 to 10.0; not a force reference')

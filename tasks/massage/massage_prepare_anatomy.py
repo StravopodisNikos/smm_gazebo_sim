@@ -96,6 +96,7 @@ def prepare(a):
         require(f.is_file(), f'Missing required input: {f}')
     home = [float(v) for v in a.home_q]
     seed = [float(v) for v in a.ik_seed]
+    requested_home = home.copy()
     require(np.isfinite([*home,*seed,a.x0,a.y0,a.y_end,a.stroke,a.stroke_scale,a.grid_mm,a.search_radius_mm,
                          a.normal_force,a.stiffness,a.damping,a.friction]).all(), 'Nonfinite preparation argument')
     require(a.stroke>0 and 0<a.stroke_scale<=1 and 1<=a.normal_force<=5, 'Invalid stroke or force')
@@ -131,26 +132,29 @@ def prepare(a):
         require(isinstance(names,list) and len(names)==3 and len(set(names))==3 and all(isinstance(n,str) and n for n in names),
                 'Only the current 3-DOF massage task is supported')
         baseline=synth_hashes(data)
-        # Exactly the existing spawn launch's generator arguments and paths.
+        # The normal generator remains the sole writer of runtime control data.
+        # In hover mode an initial URDF is needed for placement/IK, but it is
+        # never spawned. Regenerate the FINAL URDF after the first IK pass.
         control_xacro=data/'generated_gz_ros2_control.xacro'
         control_yaml=data/'generated_smm_controllers.yaml'
-        run([sys.executable,generator,'--active-joint-names-yaml',data/'active_joint_names.yaml',
-             '--output-control-xacro',control_xacro,'--output-controller-yaml',control_yaml,
-             '--controller-type','cartesian_robust_impedance','--update-rate','1000',
-             '--controller-defaults-yaml',defaults,'--initial-joint-positions',json.dumps(home)],
-            task,'GENERATE GAZEBO CONTROL')
-        check_synthesis(data,baseline)
-        model=root/'model'; model.mkdir(); urdf=model/'robot.urdf'
-        with urdf.open('w') as stream:
-            run(['xacro',xacro,'use_gz_ros2_control:=true',
-                 f'gz_ros2_control_xacro:={control_xacro}'],task,'EXPAND GAZEBO URDF',stdout=stream)
-        validate_home_urdf(urdf,names,home)
-        # Snapshot the generated data for research audit without changing any source YAML.
-        snapshot=root/'synthesis_snapshot'; snapshot.mkdir()
-        for p in sorted(data.glob('*.yaml')):
-            shutil.copy2(p,snapshot/p.name)
-        shutil.copy2(control_xacro,snapshot/control_xacro.name)
-        check_synthesis(data,baseline)
+        model=root/'model'; model.mkdir()
+        urdf=model/'robot.urdf'
+        planning_urdf=model/'planning_robot.urdf' if a.start_mode=='hover' else urdf
+
+        def generate_model(target, initial):
+            run([sys.executable,generator,'--active-joint-names-yaml',data/'active_joint_names.yaml',
+                 '--output-control-xacro',control_xacro,'--output-controller-yaml',control_yaml,
+                 '--controller-type','cartesian_robust_impedance','--update-rate','1000',
+                 '--controller-defaults-yaml',defaults,'--initial-joint-positions',json.dumps(initial)],
+                task,'GENERATE GAZEBO CONTROL')
+            check_synthesis(data,baseline)
+            with target.open('w') as stream:
+                run(['xacro',xacro,'use_gz_ros2_control:=true',
+                     f'gz_ros2_control_xacro:={control_xacro}'],task,'EXPAND GAZEBO URDF',stdout=stream)
+            validate_home_urdf(target,names,initial)
+            check_synthesis(data,baseline)
+
+        generate_model(planning_urdf,home)
 
         reference=root/('reference_geometry' if a.path_mode=='adaptive' else 'geometry')
         scale=1. if a.path_mode=='adaptive' else a.stroke_scale
@@ -161,7 +165,7 @@ def prepare(a):
         if a.path_mode=='adaptive':
             geom=root/'geometry'
             run([sys.executable,scripts['massage_surface_feasibility_scan.py'],'--data-dir',data,
-                 '--urdf',urdf,'--path',reference/'surface_path.csv','--seed',*seed,
+                 '--urdf',planning_urdf,'--path',reference/'surface_path.csv','--seed',*seed,
                  '--grid-mm',a.grid_mm,'--search-radius-mm',a.search_radius_mm,
                  '--stroke-scale',a.stroke_scale,'--seed-count',a.seed_count,'--out',geom],task,'SURFACE FEASIBILITY SEARCH')
             scan=verify_pass(geom/'surface_scan.json','SCAN_PASS')
@@ -169,18 +173,44 @@ def prepare(a):
         else:
             geom=reference
         cp=root/'contact_plan'; plan=root/'approach_plan'
-        run([sys.executable,scripts['massage_contact_plan.py'],'--data-dir',data,'--urdf',urdf,
-             '--path',geom/'surface_path.csv','--seed',*seed,'--clearance','.020',
-             '--descent-duration','5','--condition-limit','100','--joint-margin-rad','.05',
-             '--out',cp,'--plot'],task,'DENSE CONTACT PLAN')
-        verify_pass(cp/'contact_plan.json')
+        def contact_plan(model_path):
+            run([sys.executable,scripts['massage_contact_plan.py'],'--data-dir',data,
+                 '--urdf',model_path,'--path',geom/'surface_path.csv','--seed',*seed,'--clearance','.020',
+                 '--descent-duration','5','--condition-limit','100','--joint-margin-rad','.05',
+                 '--out',cp,'--plot'],task,'DENSE CONTACT PLAN')
+            result=verify_pass(cp/'contact_plan.json')
+            require(result['joint_names']==names,'Contact planner joint order mismatch')
+            check_synthesis(data,baseline)
+            return result
+
+        first_plan=contact_plan(planning_urdf)
+        if a.start_mode=='hover':
+            home=[float(x) for x in first_plan['stages']['hover']['first_q_rad']]
+            require(len(home)==len(names) and np.isfinite(home).all(),'Invalid hover configuration')
+            print(f'M11 AUTO HOVER: initial_joint_positions={json.dumps(home)}',flush=True)
+            generate_model(urdf,home)
+            # Changing ros2_control initial_value changes the full URDF hash.
+            # Replan against the FINAL model, rather than editing provenance hashes.
+            # Keep the same seed and deterministic planning inputs.
+            final_plan=contact_plan(urdf)
+            require(np.allclose(final_plan['stages']['hover']['first_q_rad'],home,atol=1e-8,rtol=0.),
+                    'Final URDF contact plan changed the selected hover; no Gazebo started')
+        # Snapshot final generated control data, not the preliminary spawn values.
+        snapshot=root/'synthesis_snapshot'; snapshot.mkdir()
+        for p in sorted(data.glob('*.yaml')):
+            shutil.copy2(p,snapshot/p.name)
+        shutil.copy2(control_xacro,snapshot/control_xacro.name)
         check_synthesis(data,baseline)
+        # Keep a screened positive-duration stationary approach for existing
+        # plan loaders. The runtime skips it only in verified hover mode.
+        approach_duration='1' if a.start_mode=='hover' else '40'
         run([sys.executable,scripts['massage_approach_plan.py'],'--urdf',urdf,'--sdf',sdf,
              '--geometry',geom/'geometry.json','--contact-plan',cp/'contact_plan.json',
              '--hover',cp/'hover.csv','--descent',cp/'descent.csv','--contact',cp/'contact.csv',
-             '--home-q',*home,'--approach-duration','20','--return-duration','20','--hz','100',
+             '--home-q',*home,'--approach-duration',approach_duration,'--return-duration','40','--hz','100',
              '--condition-limit','100','--joint-margin-rad','.05','--out',plan,'--plot'],task,'APPROACH AND COLLISION SCREENING')
-        verify_pass(plan/'approach_plan.json')
+        screened=verify_pass(plan/'approach_plan.json')
+        require(screened['home_q_rad']==home,'Screened initial joints differ from spawn configuration')
         check_synthesis(data,baseline)
         run([sys.executable,scripts['massage_compliant_world.py'],'--sdf',sdf,'--urdf',urdf,
              '--plugin',plugin,'--out-sdf',world,'--stiffness',a.stiffness,
@@ -193,13 +223,16 @@ def prepare(a):
         receipt=dict(result='PREPARE_PASS',task_dir=str(task),data_dir=str(data),
                      xacro_path=str(xacro),controller_defaults_yaml=str(defaults),
                      plan_dir=str(plan),urdf=str(urdf),planning_sdf=str(sdf),
-                     runtime_manifest=str(manifest),home_q_rad=home,path_mode=a.path_mode,
+                     runtime_manifest=str(manifest),home_q_rad=home,requested_home_q_rad=requested_home,
+                     start_mode=a.start_mode,path_mode=a.path_mode,
                      stroke_scale=a.stroke_scale,geometry_dir=str(geom),run_synthesis=a.run_synthesis,
                      synthesis_sha256=baseline,normal_force_geometry_N=a.normal_force,
                      # The subsequent M10/M09 independently check the plans' complete input hashes.
                      input_sha256={**base_hashes,**{str(f):sha(f) for f in
                         (urdf,manifest,world,cp/'contact_plan.json',plan/'approach_plan.json',geom/'geometry.json',geom/'surface_path.csv')}},
                      note='Offline preparation only. M10 re-expands the same Gazebo Xacro configuration; M09 verifies live model and full corridor before motion.')
+        if a.start_mode=='hover':
+            receipt['input_sha256'][str(planning_urdf)]=sha(planning_urdf)
         receipt_path.write_text(json.dumps(receipt,indent=2,allow_nan=False)+'\n')
         print(f'\nM11 PREPARE_PASS: {root}\nReuse with prepared_dir:={root}',flush=True)
     except BaseException as e:
@@ -212,6 +245,7 @@ def main():
     for key in ('task-dir','data-dir','prepare-dir','planning-sdf','runtime-sdf','xacro-path','generator','controller-defaults','plugin'):
         p.add_argument('--'+key,type=Path,required=True)
     p.add_argument('--run-synthesis',action='store_true')
+    p.add_argument('--start-mode',choices=['home','hover'],default='home')
     p.add_argument('--home-q',nargs=3,type=float,default=[0,0,-.6])
     p.add_argument('--ik-seed',nargs=3,type=float,default=[0,0,-.6])
     p.add_argument('--path-mode',choices=['fixed','adaptive'],default='adaptive')
