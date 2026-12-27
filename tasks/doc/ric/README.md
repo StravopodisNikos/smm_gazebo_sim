@@ -11,9 +11,9 @@
 The compliant contact stroke demonstrates Cartesian trajectory tracking, measured normal-force regulation, real-time manipulability ellipsoids, executed TCP path and contact-force arrows in Gazebo/RViz.
 
 <!-- Replace PHOTO_URL and VIDEO_URL with the uploaded GitHub asset URLs. -->
-[![RIC simulation — compliant massage task](PHOTO_URL)](VIDEO_URL)
+[![RIC simulation — compliant massage task](<img width="1870" height="1073" alt="ric_massage_Anatomy_E" src="https://github.com/user-attachments/assets/6f126d07-85a7-4b97-ac3b-9bbfc9fea46f" />)] (https://github.com/user-attachments/assets/1493c08c-b8e7-4035-bce6-f53d707f4a2b)
 
-[Watch the simulation video](VIDEO_URL)
+[Watch the simulation video] (https://github.com/user-attachments/assets/1493c08c-b8e7-4035-bce6-f53d707f4a2b)
 
 ## Overview
 
