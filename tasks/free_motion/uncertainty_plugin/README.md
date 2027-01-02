@@ -95,9 +95,9 @@ these are not an emergency-stop implementation.
 
 ## 1. Install
 
-Keep your current successful RAC gains, including the updated torque telemetry.
+Keep your current successful RIDOSC* gains, including the updated torque telemetry.
 Only the base spawn launch and rectangle benchmark receive small,
-anchor-checked inserts. Existing user edits and the RAC/RIDOSC selection are
+anchor-checked inserts. Existing user edits and the RIDOSC/RIDOSC* selection are
 retained. This installer supports a fresh installation or upgrade of the
 previous V1 pulse or V2 random harness when its installed files match the
 shipped releases. Local edits to these files are not overwritten. Stop all Gazebo
@@ -144,7 +144,7 @@ smm_controllers in the build. Gazebo must be fully stopped before rebuilding.
 
 First use your **known working anatomy F** synthesis inputs and successful
 rectangle. Use identical input anatomy, initial configuration, gains, world
-physics, timing and reference mode across the RAC ON/OFF pair.
+physics, timing and reference mode across the RIDOSC* ON/OFF pair.
 
     SIM="$HOME/ros2_ws/src/smm_class_pkgs/smm_control/smm_gazebo_sim"
     cd "$SIM/tasks/free_motion"
@@ -212,16 +212,16 @@ directory with SMM_UNCERTAINTY_CASE before launching. Reuse it for the
 paired controllers after reset. Escalate uncertainty only after reviewing
 the lower-level trials; aborted runs are recorded as results.
 
-## 3. Run RAC OFF
+## 3. Run RIDOSC* OFF
 
-Set adaptive_enabled: false in your normal RAC controller configuration
+Set adaptive_enabled: false in your normal RIDOSC* controller configuration
 and keep every other controller parameter as in your successful run.
 Rebuild/re-source if needed for your install layout and respawn.
 
 Terminal A (make sure the two exported variables from step 2 are set):
 
     ros2 launch smm_gazebo_sim spawn_smm_gazebo_control_with_rviz.launch.py \
-      controller_type:=cartesian_robust_adaptive_inv_dyn \
+      controller_type:=cartesian_robust_inv_dyn_star \
       run_synthesis:=true \
       data_dir:="$HOME/ros2_ws/src/smm_class_pkgs/smm_data/synthesis/yaml" \
       xacro_path:=urdf/3dof/smm_structure_anatomy_assembly_3dof.xacro \
@@ -253,7 +253,7 @@ Terminal B:
       --execute --plot
 
 The command works for RAC-only and RIDOSC-compatible benchmark versions;
-on the latter you can explicitly add --controller rac (default is RAC).
+on the latter you can explicitly add --controller ridosc_star.
 For RIDOSC use --controller ridosc and omit --adaptive, with its matching
 active plugin. For repeatability fix the task start too: when needed,
 add --start-xyz X Y Z (exact numerical values from the original successful
@@ -264,7 +264,7 @@ settling under model mismatch. Reject a pair if the plans differ materially.
 Record the printed RESULTS directory. To perform preflight only omit
 --execute; the plugin remains unarmed.
 
-## 4. Run RAC ON
+## 4. Run RIDOSC* ON
 
 Ctrl-C the **entire** spawn/visualization launch and wait until Gazebo fully
 exits (not simply paused). In the case-preparation terminal:
@@ -366,7 +366,7 @@ must additionally check those for a paired controller comparison.
 
 ## 7. Proposed experimental design (fixed tuning)
 
-Use each case for BOTH RAC OFF / ON and repeat for each selected anatomy.
+Use each case for BOTH RIDOSC* OFF / ON and repeat for each selected anatomy.
 The following examples are for the existing 3-DOF pilot, not universal acceptable levels:
 
 | Condition | Mass percent | Joint disturbance amplitudes (Nm) |

@@ -18,7 +18,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-LABELS = ("RAC OFF", "RAC ON")
+LABELS = ("RIDOSC* OFF", "RIDOSC* ON")
 COLORS = ("#226aab", "#e27b22")
 TRAP = getattr(np, "trapezoid", None) or np.trapz
 
@@ -166,7 +166,13 @@ def scalar_metrics(run, lo, hi, dt):
 def compare_csv(path, rows):
     with path.open("w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["scope", "metric", "RAC_OFF", "RAC_ON", "ON_minus_OFF_percent"])
+        w.writerow([
+            "scope",
+            "metric",
+            "RIDOSC_STAR_OFF",
+            "RIDOSC_STAR_ON",
+            "ON_minus_OFF_percent"
+        ])
         for scope, metric, x, y in rows:
             pct = (y-x)/abs(x)*100 if abs(x) > 1e-12 else ""
             w.writerow([scope, metric, f"{x:.12g}", f"{y:.12g}",
@@ -317,6 +323,18 @@ def main():
     r0, r1 = runs
     require(r0["names"] == r1["names"], "Active joint ordering differs")
     require(r0["T"] == r1["T"], "Task durations differ")
+    # Supported controller identifiers for RIDOSC* experiments.
+    # The historical RAC plugin is retained for archived results.
+    supported_plugins = {
+        "smm_controllers/CartesianRobustInvDynStarController",
+        "smm_controllers/CartesianRobustAdaptiveInvDynController",
+    }
+
+    require(
+        r0["meta"]["controller"] == r1["meta"]["controller"]
+        and r0["meta"]["controller"] in supported_plugins,
+        "Comparison requires matching RIDOSC* controller identities"
+    )
     require(r0["meta"]["controller_parameters"]["adaptive_enabled"] is False
             and r1["meta"]["controller_parameters"]["adaptive_enabled"] is True,
             "Expected adaptation OFF then ON")

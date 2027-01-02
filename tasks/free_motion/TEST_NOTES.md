@@ -1,7 +1,7 @@
 # RAC rectangle pilot — implementation/test notes
 
 This is a pilot for Gazebo Kilted, 3 active revolute joints, and the existing
-`smm_controllers/CartesianRobustAdaptiveInvDynController`. It changes no
+`smm_controllers/CartesianRobustInvDynStarController`. It changes no
 controller gains and has no massage-specific dependencies. The final controller
 README and technical report should be written after successful live runs.
 
@@ -57,13 +57,13 @@ wrench injection).
 
 ## Results
 
-A fresh UTC-stamped results/anatomy_LABEL/RAC_... directory is always created.
+A fresh UTC-stamped results/anatomy_LABEL/RIDOSC_STAR_... directory is always created.
 rectangle_summary.json includes live controller parameters, URDF and synthesis
 hashes, chosen actual rectangle, success/failure, force-independent tracking
 metrics and sampled torque/velocity/condition guards.
 rectangle_plan.json and rectangle_plan.csv contain the offline screening.
 rectangle_tracking.csv and rectangle_diagnostics.jsonl contain timed live
-samples and discovered RAC diagnostics (plus manipulability topics if already
+samples and discovered RIDOSC_STAR diagnostics (plus manipulability topics if already
 published). Diagnostic types are discovered from ROS; raw fields are retained
 even if a message cannot be reduced to three plotted components. Two PNGs
 are produced with --plot. The synthesis snapshot is read-only to the source.

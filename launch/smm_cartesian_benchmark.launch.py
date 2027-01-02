@@ -1,4 +1,4 @@
-"""One-call RAC free-space benchmark: existing synthesis/spawn/RViz + gated task.
+"""One-call RIDOSC* free-space benchmark: existing synthesis/spawn/RViz + gated task.
 Default is preflight only. No controller code or gains are changed.
 """
 import json
@@ -35,7 +35,7 @@ def setup(context):
     if not world.is_absolute():world=share/'worlds'/world
     world=world.resolve()
     if not world.is_file():raise RuntimeError('Missing SDF: '+str(world))
-    spawn_args=dict(controller_type='cartesian_robust_adaptive_inv_dyn',
+    spawn_args=dict(controller_type='cartesian_robust_inv_dyn_star',
         run_synthesis=val('run_synthesis'),data_dir=val('data_dir'),xacro_path=val('xacro_path'),
         initial_joint_positions=json.dumps(home),world=str(world),activate_controller='true',
         start_k3d40_force_pipeline='false',start_rqt_plot='false',
@@ -45,7 +45,11 @@ def setup(context):
     spawn=IncludeLaunchDescription(PythonLaunchDescriptionSource(
         str(share/'launch'/'spawn_smm_gazebo_control_with_rviz.launch.py')),
         launch_arguments=spawn_args.items())
-    cmd=[sys.executable,'-u',str(script),'--world',str(world)]
+    cmd=[
+        sys.executable, '-u', str(script),
+        '--controller', 'ridosc_star',
+        '--world', str(world)
+    ]
     for key in ('anatomy','side','side_duration','transit_duration','direction','placement','search_seeds','seed_step','adaptive','startup_timeout'):
         cmd+=['--'+key.replace('_','-'),val(key)]
     if val('side_y'):cmd+=['--side-y',val('side_y')]
@@ -58,13 +62,13 @@ def setup(context):
     if flag('plot'):cmd.append('--plot')
     # The task waits for the active controller, live robot description, sim clock,
     # feedback, stable home and successful screening. No fixed TimerAction delay.
-    process=ExecuteProcess(cmd=cmd,cwd=str(task),name='rac_rectangle_task',output='screen')
+    process=ExecuteProcess(cmd=cmd,cwd=str(task),name='ridosc_star_rectangle_task',output='screen')
     def finished(event,ctx):
         if getattr(ctx,'is_shutdown',False):return []
         if event.returncode!=0:
-            return [LogInfo(msg='RAC benchmark failed; shutting down simulation.'),
-                    EmitEvent(event=Shutdown(reason='RAC benchmark failed'))]
-        return [LogInfo(msg='RAC benchmark completed. Gazebo/RViz remain open; Ctrl-C to stop.')]
+            return [LogInfo(msg='RIDOSC* benchmark failed; shutting down simulation.'),
+                    EmitEvent(event=Shutdown(reason='RIDOSC* benchmark failed'))]
+        return [LogInfo(msg='RIDOSC* benchmark completed. Gazebo/RViz remain open; Ctrl-C to stop.')]
     return [RegisterEventHandler(OnProcessExit(target_action=process,on_exit=finished)),spawn,process]
 
 

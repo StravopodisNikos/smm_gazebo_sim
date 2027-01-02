@@ -491,7 +491,7 @@ def build_custom_controller_params(joint_names, controller_type, defaults):
         if orientation_des_value is not None and len(orientation_des_value) > 0:
             params["orientation_des"] = orientation_des_value
 
-    elif controller_type == "cartesian_robust_adaptive_inv_dyn":
+    elif controller_type == "cartesian_robust_inv_dyn_star":
         n = len(joint_names)
 
         params = {
@@ -958,7 +958,7 @@ def write_controller_yaml(
         "cartesian_pose_pd_gravity",
         "cartesian_inv_dyn",
         "cartesian_robust_inv_dyn",
-        "cartesian_robust_adaptive_inv_dyn",
+        "cartesian_robust_inv_dyn_star",
         "cartesian_robust_impedance",
     ]:
         controller_params = build_custom_controller_params(

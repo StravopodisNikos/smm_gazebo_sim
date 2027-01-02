@@ -26,9 +26,9 @@ POSE_COMMAND=NS+'/desired_cartesian_pose'
 TRAJECTORY_COMMAND=NS+'/desired_cartesian_trajectory'
 DESIRED_STATE=NS+'/desired_cartesian_state'
 APPLIED_REFERENCE=NS+'/applied_cartesian_setpoint'
-RAC='smm_controllers/CartesianRobustAdaptiveInvDynController'
+RIDOSC_STAR='smm_controllers/CartesianRobustInvDynStarController'
 RIDOSC='smm_controllers/CartesianRobustInvDynController'
-CONTROLLERS={'rac': RAC, 'ridosc': RIDOSC}
+CONTROLLERS={'ridosc_star': RIDOSC_STAR, 'ridosc': RIDOSC}
 ADAPTIVE_DIAG=('adaptive_rho','adaptive_wrench')
 ROBUST_DIAG=('nominal_wrench','robust_wrench','sliding_variable')
 NODE='cartesian_rectangle_benchmark'
@@ -165,7 +165,7 @@ def run(a,out,world,meta):
     n=Node(NODE)
     plugin=CONTROLLERS[a.controller]
     label=a.controller.upper()
-    is_rac=a.controller=='rac' 
+    is_ridosc_star=a.controller=='ridosc_star'
     command = POSE_COMMAND if a.reference_mode == 'pose' else TRAJECTORY_COMMAND
     other_command = TRAJECTORY_COMMAND if command == POSE_COMMAND else POSE_COMMAND
     meta['reference_mode'] = a.reference_mode
@@ -240,11 +240,11 @@ def run(a,out,world,meta):
             until=time.monotonic()+.25
             while time.monotonic()<until:spin(False)
         n.destroy_client(c)
-        keys=[k for k in PARAM_KEYS if is_rac or not k.startswith('adaptive_')]
+        keys=[k for k in PARAM_KEYS if is_ridosc_star or not k.startswith('adaptive_')]
         p=params(NS,keys);meta['controller_parameters']=p
         require(p['fixed_frame']=='world' and p['use_sim_time'] is True and p['hold_initial_position'] is True,
                 'Require world frame, simulation time and hold-initial-position')
-        if is_rac:
+        if is_ridosc_star:
             require(p['adaptive_enabled']==(a.adaptive=='on'),'Adaptive mode mismatch: change source defaults and respawn for the requested test')
         require(p['orientation_condition_scaling'] is True and p['enforce_velocity_limits'] is True,
                 'Expected existing velocity and conditioning safeguards')
@@ -278,8 +278,8 @@ def run(a,out,world,meta):
         shutil.copy2(world,out/'world.sdf')
         scene,planes=read_world(world);screen=Screen(robot,scene,planes,.003,.001)
         meta.update(joint_names=names,effort_guard_Nm=lim.tolist(),velocity_guard_rad_s=vlim.tolist())
-        topics=[NS+'/'+k for k in DIAG if is_rac or k not in ADAPTIVE_DIAG]+[APPLIED_REFERENCE]
-        required_diag=ROBUST_DIAG+(ADAPTIVE_DIAG if is_rac else ())
+        topics=[NS+'/'+k for k in DIAG if is_ridosc_star or k not in ADAPTIVE_DIAG]+[APPLIED_REFERENCE]
+        required_diag=ROBUST_DIAG+(ADAPTIVE_DIAG if is_ridosc_star else ())
         if a.require_torque_breakdown:
             required_diag += ('joint_torque_breakdown',)
         meta['require_torque_breakdown'] = bool(a.require_torque_breakdown)
@@ -508,7 +508,7 @@ def run(a,out,world,meta):
                      fk_condition=kc,world_sep_bound_m=w,self_sep_bound_m=s)
             common={key:vec3(states[key]) for key in ROBUST_DIAG}
             require(all(np.isfinite(v).all() for v in common.values()),'Invalid robust diagnostics')
-            if is_rac:
+            if is_ridosc_star:
                 rho=vec3(states['adaptive_rho']);adw=vec3(states['adaptive_wrench'])
                 require(np.isfinite(rho).all() and np.isfinite(adw).all(),'Invalid adaptive diagnostics')
             for i,k in enumerate('xyz'):
@@ -516,7 +516,7 @@ def run(a,out,world,meta):
                             f'dq{i+1}_rad_s':dq[i],f'tau{i+1}_Nm':tau[i]})
                 for key,value in common.items():
                     row[f'{key}_{k}']=value[i]
-                if is_rac:
+                if is_ridosc_star:
                     row.update({f'rho_{k}':rho[i],f'adaptive_wrench_{k}':adw[i]})
             applied=states['applied_cartesian_setpoint']
             require(len(applied.points)==1 and len(applied.points[0].velocities)==1
@@ -555,7 +555,7 @@ def run(a,out,world,meta):
                 msg.points=[pt]  # time_from_start is zero: immediate streamed sample
             pub.publish(msg);sent=True
             if elapsed>=next_report:
-                extra=f' rho={np.round(rho,4).tolist()}' if is_rac else ''
+                extra=f' rho={np.round(rho,4).tolist()}' if is_ridosc_star else ''
                 print(f'{stage} {tt:.2f}/{total:.2f}s: error={err:.3f} mm cond={cond:.2f}{extra}',flush=True)
                 next_report=elapsed+2.
             if elapsed>=total:
@@ -614,10 +614,15 @@ def main():
     ap.add_argument('--start-xyz',nargs=3,type=float,help='Fixed world start (disables translation search)')
     ap.add_argument('--search-seeds',type=int,default=28,help='Number of candidate joint seeds')
     ap.add_argument('--seed-step',type=float,default=.3,help='Joint-grid spacing [rad]')
-    ap.add_argument('--controller',choices=tuple(CONTROLLERS),default='rac',
-                    help='Select the actual active plugin (default: rac)')
-    ap.add_argument('--adaptive',choices=('on','off'),default=None,
-                    help='RAC only: expected live adaptive_enabled (default: on); not a parameter setter')
+    ap.add_argument('--controller',
+                    choices=tuple(CONTROLLERS),
+                    default='ridosc_star',
+                    help='Select the actual active plugin (default: ridosc_star)')
+
+    ap.add_argument('--adaptive',
+                    choices=('on', 'off'),
+                    help='RIDOSC* only: expected live adaptive_enabled '
+                        '(default: on); not a parameter setter')
     ap.add_argument('--reference-mode',choices=('pose','velocity','trajectory'),default='trajectory',
                     help='Pose only, desired velocity, or desired velocity and acceleration')
     ap.add_argument('--world',type=Path,help='Actual empty SDF passed to Gazebo')
@@ -633,10 +638,10 @@ def main():
     a=ap.parse_args()
     if a.uncertainty_case and a.offline_urdf:
         ap.error('--uncertainty-case is a live simulation experiment')
-    if a.controller=='rac':
+    if a.controller=='ridosc_star':
         a.adaptive=a.adaptive or 'on'
     elif a.adaptive is not None:
-        ap.error('--adaptive applies only to RAC; omit it for RIDOSC')
+        ap.error('--adaptive applies only to RIDOSC*; omit it for RIDOSC')
     require(bool(re.fullmatch(r'[A-Za-z0-9_-]+',a.anatomy)),'Bad anatomy label')
     a.side_y=a.side if a.side_y is None else a.side_y
     require(all(math.isfinite(x) for x in (a.side,a.side_y,a.side_duration,a.transit_duration,a.startup_timeout)) and

@@ -13,11 +13,17 @@ import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 
-RAC = 'smm_controllers/CartesianRobustAdaptiveInvDynController'
+RIDOSC_STAR = 'smm_controllers/CartesianRobustInvDynStarController'
+# Historical controller identifier retained for saved experiment compatibility.
+LEGACY_RAC = 'smm_controllers/CartesianRobustAdaptiveInvDynController'
 RIDOSC = 'smm_controllers/CartesianRobustInvDynController'
 PARTS = ('nominal', 'robust', 'adaptive')
 EXACT = ('nominal','robust','adaptive','raw','velocity_filter','effort_clamp','commanded')
-COLORS = {'RAC off':'#2878b5','RAC on':'#df7b20','RIDOSC':'#27966a'}
+COLORS = {
+    'RIDOSC* off': '#2878b5',
+    'RIDOSC* on': '#df7b20',
+    'RIDOSC': '#27966a'
+}
 PART_COLORS = {'nominal':'#2878b5','robust':'#df7b20','adaptive':'#27966a',
                'raw':'#777777','velocity_filter':'#9467bd','effort_clamp':'#c44e52',
                'commanded':'#222222','residual':'#c44e52'}
@@ -81,10 +87,27 @@ def read_run(label, folder):
     names=meta['joint_names']
     need(len(names)==3 and plan['joint_names']==names,f'{label}: not a matching 3-DOF run')
     p=meta['controller_parameters']
-    expected=RIDOSC if label=='RIDOSC' else RAC
-    need(meta['controller']==expected,f'{label}: wrong controller plugin')
-    if expected==RAC:
-        need(p.get('adaptive_enabled') is (label=='RAC on'),f'{label}: adaptive_enabled mismatch')
+    # Identify the expected controller family.
+    expected = RIDOSC if label == 'RIDOSC' else RIDOSC_STAR
+
+    # Accept historical RAC identifiers only when reading RIDOSC* experiments.
+    accepted_plugins = (
+        (RIDOSC,)
+        if expected == RIDOSC
+        else (RIDOSC_STAR, LEGACY_RAC)
+    )
+
+    need(
+        meta['controller'] in accepted_plugins,
+        f'{label}: wrong controller plugin'
+    )
+
+    # Verify the requested adaptive gain tuning state.
+    if expected == RIDOSC_STAR:
+        need(
+            p.get('adaptive_enabled') is (label == 'RIDOSC* on'),
+            f'{label}: adaptive_enabled mismatch'
+        )
     need(meta.get('reference_mode') in ('pose','velocity','trajectory'),f'{label}: reference mode missing')
     T=float(plan['side_duration_s'])
     lead=(float(plan['duration_s'])-4*T)/2
@@ -216,7 +239,7 @@ def read_decomposition(r, force_reconstructed=False):
             need(np.max(np.abs(closure))<1e-7 and np.max(np.abs(raw_closure))<1e-7,
                  f'{r["label"]}: exact torque decomposition fails arithmetic closure')
             parts['residual']=closure
-            if r['label']!='RAC on':
+            if r['label'] != 'RIDOSC* on':
                 need(np.max(np.abs(parts['adaptive']))<=1e-9,'Adaptive torque nonzero in fixed controller')
             return 'exact controller-cycle snapshot',et,parts,dict(
                 samples=len(et),first_s=float(et[0]),last_s=float(et[-1]),
@@ -243,7 +266,7 @@ def read_decomposition(r, force_reconstructed=False):
                     return None
                 a.append(val)
             w[part]=np.asarray(a)
-    if r['label']!='RAC on':
+    if r['label'] != 'RIDOSC* on':
         need(np.max(np.abs(w['adaptive']))<=1e-9,'Adaptive wrench nonzero in fixed controller')
     try:
         from cartesian_model import Robot
@@ -407,14 +430,17 @@ def plot_results(runs,out,exploratory=False):
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
-    ap.add_argument('--on',required=True,type=Path,help='Successful RAC adaptive ON run directory')
-    ap.add_argument('--off',required=True,type=Path,help='Successful RAC adaptive OFF run directory')
+    ap.add_argument('--on', required=True, type=Path,
+                    help='Successful RIDOSC* adaptive ON run directory')
+
+    ap.add_argument('--off', required=True, type=Path,
+                    help='Successful RIDOSC* adaptive OFF run directory')
     ap.add_argument('--ridosc',type=Path,help='Optional matched successful standalone RIDOSC run')
     ap.add_argument('--out',required=True,type=Path,help='Fresh output directory')
     ap.add_argument('--allow-mismatch',action='store_true',help='Exploratory only; label mismatched runs, no controlled comparison')
     ap.add_argument('--reconstruct',action='store_true',help='Force URDF reconstruction even if exact telemetry exists')
     a=ap.parse_args()
-    runs=[read_run('RAC off',a.off),read_run('RAC on',a.on)]
+    runs=[read_run('RIDOSC* off',a.off),read_run('RIDOSC* on',a.on)]
     if a.ridosc:runs.append(read_run('RIDOSC',a.ridosc))
     need(len({r['folder'] for r in runs})==len(runs),'Choose distinct runs')
     need(all(abs(r['T']-runs[0]['T'])<1e-8 for r in runs),'Side duration must match even for exploratory plots')

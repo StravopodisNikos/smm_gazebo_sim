@@ -1,12 +1,15 @@
-# RAC — Robust Adaptive Controller (RA-IDOSC)
+# RIDOSC* — Robust Inverse Dynamics Operational Space Controller with Adaptive Robust Gain Tuning
 
 **Package:** `smm_gazebo_sim`  
-**Controller plugin:** `smm_controllers/CartesianRobustAdaptiveInvDynController`  
+**Controller plugin:** `smm_controllers/CartesianRobustInvDynStarController`  
 **Controller instance:** `/smm_cartesian_controller`  
 **Main launch:** `spawn_smm_gazebo_control_with_rviz.launch.py`  
 **Benchmark:** `tasks/free_motion/cartesian_rectangle_benchmark.py`
 
-This is actually a Cartesian inverse dynamics robust controller, with adaptive robust gains, not an adaptive controller!
+> RIDOSC* extends RIDOSC with online adaptation of the robust feedback
+> gains. It does not implement regressor-based dynamic parameter estimation.
+> This controller was previously named RAC in earlier development and
+> simulation experiments.
 
 This guide documents the n-active-DOF (currently 3,6 available, only tested for 3dof) Serial Metamorphic Manipulator (SMM)
 free-motion experiment. The objective is to assess whether one controller
@@ -46,7 +49,7 @@ smm_gazebo_sim/
 │   └── smm_empty_world_rtf075.sdf          # permanent benchmark world
 └── tasks/
     ├── doc/
-    │   └── rac/
+    │   └── ridosc_star/
     │       └── README.md
     └── free_motion/
         ├── cartesian_model.py
@@ -106,7 +109,7 @@ in the package's `worlds/` directory, without modifying `smm_empty_world.sdf`
 If the previous temporary file still exists:
 
 ```bash
-mkdir -p "$SIM/worlds" "$SIM/tasks/doc/rac"
+mkdir -p "$SIM/worlds" "$SIM/tasks/doc/ridosc_star"
 if [ ! -e "$WORLD" ]; then
   cp /tmp/smm_empty_world_rtf075.sdf "$WORLD"
 fi
@@ -149,7 +152,7 @@ The absolute source path below avoids any ambiguity about stale installed SDFs.
 ## 3. Controller configuration
 
 The existing controller defaults YAML contains the section
-`cartesian_robust_adaptive_inv_dyn`. Edit the source section, retain its existing
+`cartesian_robust_inv_dyn_star`. Edit the source section, retain its existing
 YAML hierarchy and all unrelated settings, and pass the source file to the
 launch explicitly using `controller_defaults_yaml:="$DEFAULTS"`.
 Without that argument, the spawn launch ordinarily resolves the installed
@@ -196,7 +199,7 @@ mathematics and implementation analysis belong in the separate technical report.
 With `adaptive_enabled: false`, the same plugin operates without its adaptive
 wrench term; this is the fixed-robust baseline, not a validated adaptive test.
 
-### Current RAC v2 starting configuration
+### RIDOSC* adaptive robust gain configuration
 
 Modify the following keys inside the existing controller section. This is the
 recommended common profile from the latest tuning sequence; save and verify
@@ -276,7 +279,7 @@ In Terminal 1 (after defining the paths in Section 1):
 HOME_Q='[0.0,0.0,-0.6]'
 
 ros2 launch smm_gazebo_sim spawn_smm_gazebo_control_with_rviz.launch.py \
-  controller_type:=cartesian_robust_adaptive_inv_dyn \
+  controller_type:=cartesian_robust_inv_dyn_star \
   controller_defaults_yaml:="$DEFAULTS" \
   run_synthesis:=true \
   data_dir:="$DATA" \
@@ -305,7 +308,8 @@ In another terminal the loaded controller can be verified by:
   ros2 param dump /smm_cartesian_controller
 ```
 
-We expect the RAC plugin to be active and adaptive_enabled to be True.
+We expect the RIDOSC* plugin to be active and `adaptive_enabled` to be
+`True` when executing the adaptive ON experiment.
 
 The current 3-DOF active-joint order is:
 
@@ -345,7 +349,7 @@ ros2 topic echo /smm_cartesian_controller/jacobian_condition --once
 Expected active plugin:
 
 ```text
-smm_cartesian_controller  smm_controllers/CartesianRobustAdaptiveInvDynController  active
+smm_cartesian_controller  smm_controllers/CartesianRobustInvDynStarController  active
 ```
 
 Also verify visually that the robot holds the initial configuration without
@@ -384,7 +388,7 @@ ARGS=(
 python3 cartesian_rectangle_benchmark.py "${ARGS[@]}"
 ```
 
-Wait for `RAC LIVE STATE PASS`, `SCREEN PASS`, telemetry synchronization and
+Wait for `RIDOSC_STAR LIVE STATE PASS`, `SCREEN PASS`, telemetry synchronization and
 `PREFLIGHT_PASS: No commands published`.
 
 Then, with the simulation still at its stable initial pose:
@@ -644,7 +648,7 @@ Every invocation creates a distinct timestamped directory (UTC):
 
 ```text
 tasks/free_motion/results/anatomy_D2/
-└── RAC_<UTC timestamp>/
+└── RIDOSC_STAR_<UTC timestamp>/
     ├── live_robot.urdf
     ├── synthesis_snapshot/
     ├── world.sdf
@@ -678,7 +682,7 @@ ANATOMY=D2
 RUN=$(python3 - "$ANATOMY" <<'PY'
 from pathlib import Path
 import sys
-runs = list(Path('results', 'anatomy_' + sys.argv[1]).glob('RAC_*'))
+runs = list(Path('results', 'anatomy_' + sys.argv[1]).glob('RIDOSC_STAR_*'))
 if not runs:
     raise SystemExit('No matching result directories')
 print(max(runs, key=lambda p: p.name).resolve())
@@ -769,11 +773,11 @@ unlike the standalone Python `--home-q` option (offline only).
 
 ## 13. Video demonstration
 
-Robust Adaptive Controller (RAC) executing a Cartesian rectangular
+RIDOSC* executing a Cartesian rectangular
 trajectory on a synthesized 3-DOF SMM anatomy.
 
 The demonstration presents continuous trajectory tracking in Gazebo
 and real-time visualization of the executed TCP path in RViz.
 
-[![RAC Simulation Demonstration]( <img width="1147" height="855" alt="rac_rectangle_path" src="https://github.com/user-attachments/assets/6a852c1c-65e0-49f8-8d39-24122d6c3e40" /> )](https://github.com/user-attachments/assets/c420fcd9-9105-4264-abfb-f711e990aa1c)
+[![RIDOSC* Simulation Demonstration]( <img width="1147" height="855" alt="ridosc_star_rectangle_path" src="https://github.com/user-attachments/assets/6a852c1c-65e0-49f8-8d39-24122d6c3e40" /> )](https://github.com/user-attachments/assets/c420fcd9-9105-4264-abfb-f711e990aa1c)
 

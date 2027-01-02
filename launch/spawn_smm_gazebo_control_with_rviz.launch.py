@@ -80,7 +80,7 @@ def generate_launch_description():
             "Controller type: position, velocity, effort, joint_pd_effort, "
             "pd_gravity, joint_inverse_dynamics, cartesian_pd_gravity, "
             "cartesian_pose_pd_gravity, cartesian_inv_dyn, "
-            "cartesian_robust_inv_dyn, cartesian_robust_adaptive_inv_dyn, "
+            "cartesian_robust_inv_dyn, cartesian_robust_inv_dyn_star, "
             "cartesian_robust_impedance."
         ),
     )

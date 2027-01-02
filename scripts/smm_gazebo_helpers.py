@@ -15,7 +15,7 @@ VALID_CONTROLLER_TYPES = [
     "cartesian_pose_pd_gravity",
     "cartesian_inv_dyn",
     "cartesian_robust_inv_dyn",
-    "cartesian_robust_adaptive_inv_dyn",
+    "cartesian_robust_inv_dyn_star",
     "cartesian_robust_impedance",
 ]
 
@@ -85,7 +85,7 @@ def controller_plugin_type(controller_type):
         "cartesian_pose_pd_gravity": "smm_controllers/CartesianPosePDGravityController",
         "cartesian_inv_dyn": "smm_controllers/CartesianInvDynController",
         "cartesian_robust_inv_dyn": "smm_controllers/CartesianRobustInvDynController",
-        "cartesian_robust_adaptive_inv_dyn": "smm_controllers/CartesianRobustAdaptiveInvDynController",
+        "cartesian_robust_inv_dyn_star": "smm_controllers/CartesianRobustInvDynStarController",
         "cartesian_robust_impedance": "smm_controllers/CartesianRobustImpedanceController",
     }
 
@@ -114,7 +114,7 @@ def command_interface_name(controller_type):
         "cartesian_pose_pd_gravity",
         "cartesian_inv_dyn",
         "cartesian_robust_inv_dyn",
-        "cartesian_robust_adaptive_inv_dyn",
+        "cartesian_robust_inv_dyn_star",
         "cartesian_robust_impedance",
     ]:
         return "effort"

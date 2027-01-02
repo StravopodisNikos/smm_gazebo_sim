@@ -1,4 +1,4 @@
-"""Analytic reference derivatives for the screened 3R RAC rectangle.
+"""Analytic reference derivatives for the screened 3R rectangle benchmark.
 
 The trajectory geometry is unchanged. For the Cartesian edges, position,
 linear velocity and acceleration are evaluated from the same quintic.

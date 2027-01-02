@@ -8,7 +8,7 @@
 
 This is a standalone operating guide for the corrected RIDOSC controller. It covers
 synthesis, configuration, launch, screening, execution, result inspection and
-reuse on other SMM anatomies. No RAC comparison is required.
+reuse on other SMM anatomies. No RIDOSC* comparison is required.
 
 > The controller and the shared model adapters are designed for runtime N-DOF
 > operation (3–6 active joints). The existing free-motion rectangle planner and
@@ -179,7 +179,7 @@ export HOME_Q="[0.1,0.1,-0.1]"
 ```
 
 The defaults filename is historical; that file contains the RIDOSC
-reference profile prepared for this validation and can be used without running RAC. The actual SDF used by Gazebo and
+reference profile prepared for this validation and can be used without running RIDOSC*. The actual SDF used by Gazebo and
 the benchmark must be identical. If your working SDF is stored elsewhere,
 replace WORLD with its actual absolute path in **both terminals**.
 
@@ -387,20 +387,26 @@ print(yaml.safe_dump(data["controllers"]["cartesian_robust_inv_dyn"],
 PY
 ```
 
-If the independent defaults file is missing, recover the saved original file
-first. If the same source defaults and previous update are still available,
-you can recreate it (the generator requires a new output file):
+If the independent validated defaults file is unavailable, first attempt
+to recover the original configuration. Alternatively, generate a new
+matched RIDOSC/RIDOSC* configuration using the maintained helper:
 
 ```bash
-python3 "$UP/make_matched_defaults.py" \
+export DEFAULTS="$HOME/Downloads/ridosc_ridosc_star_off_matched.yaml"
+
+python3 "$TASK/make_ridosc_matched_defaults.py" \
   --source "$CTRL/config/controller_defaults.yaml" \
   --out "$DEFAULTS"
 ```
 
-The script takes common settings from the source RAC profile and copies them
-into RIDOSC. If that RAC profile has changed since the checkpoint, it may
-produce different gains. Verify the values against the successful RIDOSC
-run before execution. No RAC simulation or comparison is needed.
+The helper copies the common controller settings from RIDOSC* into
+RIDOSC and disables adaptive gain tuning in the RIDOSC* profile.
+It does not modify the source defaults file.
+
+Verify the generated parameters against the previously validated
+RIDOSC configuration before claiming an exact reproduction.
+Use the same DEFAULTS path in both execution terminals.
+No RIDOSC* simulation or comparison is required.
 
 ### 5.2 Model consistency and joint limits
 
@@ -544,7 +550,7 @@ python3 cartesian_rectangle_benchmark.py --help
 ```
 
 The installed script must support `--controller ridosc`. Do not supply
-`--adaptive` to RIDOSC. That argument only applies to the RAC plugin.
+`--adaptive` to RIDOSC. That argument only applies to the RIDOSC* plugin.
 
 ## 8. Live preflight without motion commands
 
@@ -938,7 +944,7 @@ guaranteed synchronized per-control-cycle measurement.
 | `ERROR: Missing empty SDF` | Re-run Section 3.1 in the benchmark terminal. Use `echo "$WORLD"` and `ls -l "$WORLD"`. Match the running Gazebo world. |
 | Defaults file missing | Recover the validated defaults file; do not silently revert to the old 5/5 robust gains. |
 | Wrong controller or controller inactive | Check launch selection, installed plugin, build and `ros2 control list_controllers`. |
-| Unknown `--controller ridosc` | Confirm the installed benchmark revision; do not substitute the RAC argument. |
+| Unknown `--controller ridosc` | Confirm the installed benchmark revision; do not substitute the `ridosc_star` argument. |
 | Kinematics/dynamics mismatch | Verify both model directories, active names/order, assembly and Xacro; regenerate from consistent inputs. |
 | `Expected 3 active joints` | This rectangle benchmark is still 3-DOF. Do not modify the check to bypass unsupported motion. |
 | Stale telemetry/synchronization error | Check clock, topic publishers, controller state, simulation load and timing. |
@@ -980,6 +986,6 @@ competing Cartesian targets while it executes.
 - [ ] Simulation stopped after the run.
 
 **Development checkpoint:** RIDOSC 3-DOF Anatomy F execution is confirmed.
-No RIDOSC/RAC-OFF comparison is required for this guide. Proceed with
+No RIDOSC/RIDOSC*-OFF comparison is required for this guide. Proceed with
 controller/benchmark N-DOF validation when the appropriate structures and
 pose task pipeline are ready.

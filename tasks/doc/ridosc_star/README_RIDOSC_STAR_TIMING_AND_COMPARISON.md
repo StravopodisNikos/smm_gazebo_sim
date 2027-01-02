@@ -2,15 +2,20 @@
 
 **Package:** `smm_gazebo_sim`  
 **Controller package:** `smm_controllers`  
-**Controller plugin:** `smm_controllers/CartesianRobustAdaptiveInvDynController`  
+**Controller plugin:** `smm_controllers/CartesianRobustInvDynStarController`  
 **Controller instance:** `/smm_cartesian_controller`  
-**Controller selection:** `cartesian_robust_adaptive_inv_dyn`  
+**Controller selection:** `cartesian_robust_inv_dyn_star`  
 **Benchmark:** `tasks/free_motion/cartesian_rectangle_benchmark.py`  
 **Validation:** Anatomy F, 3 active DOF, experiment D, 28 December 2026.
 
 This is the second RAC guide. It supplements the [original RAC README](README.md), which documents the basic controller and free-motion task. This document describes the corrected adaptive-wrench implementation, the complete simulation experiment with dynamic uncertainty and seeded random joint disturbances, and the reproducible ON/OFF comparison pipeline.
 
-The research objective is to establish whether a controller maintains satisfactory tracking across different SMM structures, anatomies and uncertain operating conditions, without manual anatomy-specific retuning. RAC adapts a **robust feedback gain**, not a rigid-body dynamic parameter vector. Regressor-based parameter adaptation belongs to the separate, future RBRAC development.
+The research objective is to establish whether a controller maintains
+satisfactory tracking across different SMM structures, anatomies and
+uncertain operating conditions, without manual anatomy-specific retuning.
+RIDOSC* adapts robust feedback gains rather than estimating a dynamic
+parameter vector. Regressor-based parameter adaptation belongs to the
+separate RAC controller family, comprising RA-IDOSC and RA-IC.
 
 > **Scope:** Gazebo simulation only. The validated task here is a 3-DOF translational rectangle. The uncertainty generator and joint-space comparison code use runtime joint counts, but this does not establish 4-, 5-, or 6-DOF Cartesian task feasibility or hardware safety. On any benchmark abort, stop/pause Gazebo immediately; an effort controller may retain its last command.
 
@@ -72,13 +77,13 @@ For a zero-duration cycle, it therefore froze the adaptive state **and** returne
 Source:
 
 ```text
-smm_controllers/src/cartesian_space/cartesian_robust_adaptive_id_controller.cpp
+smm_controllers/src/cartesian_space/cartesian_robust_id_star_controller.cpp
 ```
 
 The active controller receives the true period from its C++ `update(time, period)` method via `update_period_sec_ = period.seconds()`. The correction is contained in `updateAdaptiveWrench(double dt)`: integrate only for a valid positive period, but evaluate the algebraic adaptive wrench even when no integration is possible.
 
 ```cpp
-void CartesianRobustAdaptiveInvDynController::updateAdaptiveWrench(
+void CartesianRobustInvDynStarController::updateAdaptiveWrench(
     const double dt)
 {
     adaptive_wrench_.setZero();
@@ -176,7 +181,7 @@ Verify that the corrected function is in your source and that the active overlay
 ```bash
 ros2 pkg prefix smm_controllers
 grep -n -A 70 '::updateAdaptiveWrench(' \
-  ~/ros2_ws/src/smm_class_pkgs/smm_control/smm_controllers/src/cartesian_space/cartesian_robust_adaptive_id_controller.cpp
+  ~/ros2_ws/src/smm_class_pkgs/smm_control/smm_controllers/src/cartesian_space/cartesian_robust_id_star_controller.cpp
 ```
 
 ## 2. Prerequisites and package structure
@@ -194,16 +199,16 @@ Relevant source layout:
 smm_control/
 ├── smm_controllers/
 │   ├── config/controller_defaults.yaml
-│   └── src/cartesian_space/cartesian_robust_adaptive_id_controller.cpp
+│   └── src/cartesian_space/cartesian_robust_id_star_controller.cpp
 └── smm_gazebo_sim/
     ├── launch/
     │   ├── spawn_smm_gazebo_control.launch.py
     │   └── spawn_smm_gazebo_control_with_rviz.launch.py
     ├── worlds/smm_empty_world_rtf075.sdf
     └── tasks/
-        ├── doc/rac/
+        ├── doc/ridosc_star/
         │   ├── README.md
-        │   └── README_RAC_TIMING_AND_COMPARISON.md
+        │   └── README_RIDOSC_STAR_TIMING_AND_COMPARISON.md
         └── free_motion/
             ├── cartesian_rectangle_benchmark.py
             ├── cartesian_rectangle_plan.py
@@ -350,7 +355,7 @@ Edit the **source** file:
 smm_controllers/config/controller_defaults.yaml
 ```
 
-In its existing `cartesian_robust_adaptive_inv_dyn` section, change only `adaptive_enabled` between OFF and ON. Preserve the successful nominal and robust gains, adaptation gain, leakage, deadzone, projection bounds, nonlinear slope, acceleration scaling, dynamics method and protective limits. Do not change the deadzone to zero for this correction.
+In its existing `cartesian_robust_inv_dyn_star` section, change only `adaptive_enabled` between OFF and ON. Preserve the successful nominal and robust gains, adaptation gain, leakage, deadzone, projection bounds, nonlinear slope, acceleration scaling, dynamics method and protective limits. Do not change the deadzone to zero for this correction.
 
 For OFF:
 
@@ -388,7 +393,7 @@ For the first run set `adaptive_enabled: false` in the source defaults. If the c
 
 ```bash
 ros2 launch smm_gazebo_sim spawn_smm_gazebo_control_with_rviz.launch.py \
-  controller_type:=cartesian_robust_adaptive_inv_dyn \
+  controller_type:=cartesian_robust_inv_dyn_star \
   controller_defaults_yaml:="$DEFAULTS" \
   run_synthesis:=true \
   data_dir:="$DATA" \
@@ -439,7 +444,7 @@ python3 cartesian_rectangle_benchmark.py \
   --execute --plot
 ```
 
-The explicit `--controller rac` is optional in the current shared RAC/RIDOSC benchmark (RAC is default).
+The explicit `--controller ridosc_star` is optional in the current shared RAC/RIDOSC benchmark (RAC is default).
 
 | Argument | Meaning |
 |---|---|
@@ -628,7 +633,7 @@ The percentage column is 100 × (ON − OFF) / |OFF|; it is blank for a near-zer
 
 ### 8.1 Run artifacts
 
-Each `RAC_<UTC timestamp>` directory contains the benchmark output and the saved uncertainty evidence.
+Each `RIDOSC_STAR_<UTC timestamp>` directory contains the benchmark output and the saved uncertainty evidence.
 
 | File | How to use it |
 |---|---|
@@ -765,4 +770,10 @@ The supplied comparator is an OFF/ON ablation tool; it does not accept ON/ON as 
 
 The corrected RAC implementation is the retained 3-DOF baseline. Keep its deadzone, numerical correction and gains fixed within each comparative campaign. Perform independent repetitions with both controllers under common plant and disturbance realizations, declare performance thresholds in advance, and report failed executions as outcomes. For new structures verify task definition, active joint ordering, controller dimensions, feasible screened references, orientation semantics and model consistency, not merely the successful compilation of N-DOF loops.
 
-The next development stages are independent RIDOSC/N-DOF validation and the proposed RBRAC (regressor-based robust adaptive controller). The present RAC should remain a separate adaptive robust-gain benchmark rather than being renamed or represented as a regressor-parameter adaptive controller.
+The next development stages comprise systematic N-DOF compatibility
+assessment and validation, followed by the development of the
+regressor-based robust adaptive controllers (RAC).
+
+RIDOSC* is retained as an independent adaptive robust-gain benchmark
+for comparison with the nominal robust controller (RIDOSC) and the
+future regressor-based controllers (RA-IDOSC and RA-IC).
