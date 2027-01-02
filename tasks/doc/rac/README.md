@@ -1,10 +1,12 @@
-# RAC — Robust adaptive Cartesian inverse dynamics
+# RAC — Robust Adaptive Controller (RA-IDOSC)
 
 **Package:** `smm_gazebo_sim`  
 **Controller plugin:** `smm_controllers/CartesianRobustAdaptiveInvDynController`  
 **Controller instance:** `/smm_cartesian_controller`  
 **Main launch:** `spawn_smm_gazebo_control_with_rviz.launch.py`  
 **Benchmark:** `tasks/free_motion/cartesian_rectangle_benchmark.py`
+
+This is actually a Cartesian inverse dynamics robust controller, with adaptive robust gains, not an adaptive controller!
 
 This guide documents the n-active-DOF (currently 3,6 available, only tested for 3dof) Serial Metamorphic Manipulator (SMM)
 free-motion experiment. The objective is to assess whether one controller

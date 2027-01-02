@@ -345,6 +345,11 @@ def launch_setup(context, *args, **kwargs):
 
     # The generator has already validated type, number and finiteness of values.
     initial_joint_positions = yaml.safe_load(initial_joint_positions_arg)
+    # SMM_UNCERTAINTY_HARNESS_V1
+    uncertainty_case = os.environ.get("SMM_UNCERTAINTY_CASE")
+    uncertainty_tool = os.environ.get("SMM_UNCERTAINTY_TOOL")
+    if uncertainty_case and not (uncertainty_tool and initial_joint_positions):
+        raise RuntimeError("Uncertainty requires SMM_UNCERTAINTY_TOOL and explicit initial_joint_positions")
     if initial_joint_positions:
         # Expand once and use this exact XML for both checking and spawning.
         # This checks joint bounds, not workspace collision or tracking.
@@ -362,6 +367,13 @@ def launch_setup(context, *args, **kwargs):
         validate_initial_configuration(
             robot_urdf, active_joint_names, initial_joint_positions
         )
+        if uncertainty_case:
+            import sys
+            robot_urdf = subprocess.run(
+                [sys.executable, uncertainty_tool, "plant", "--case", uncertainty_case,
+                 "--world", world, "--data-dir", data_dir, "--robot-name", robot_name],
+                input=robot_urdf, text=True, stdout=subprocess.PIPE, check=True,
+            ).stdout
         robot_description = ParameterValue(robot_urdf, value_type=str)
     else:
         robot_description = ParameterValue(

@@ -27,6 +27,10 @@ TRAJECTORY_COMMAND=NS+'/desired_cartesian_trajectory'
 DESIRED_STATE=NS+'/desired_cartesian_state'
 APPLIED_REFERENCE=NS+'/applied_cartesian_setpoint'
 RAC='smm_controllers/CartesianRobustAdaptiveInvDynController'
+RIDOSC='smm_controllers/CartesianRobustInvDynController'
+CONTROLLERS={'rac': RAC, 'ridosc': RIDOSC}
+ADAPTIVE_DIAG=('adaptive_rho','adaptive_wrench')
+ROBUST_DIAG=('nominal_wrench','robust_wrench','sliding_variable')
 NODE='cartesian_rectangle_benchmark'
 HZ=50.
 RUNTIME_SPEED=.30
@@ -42,9 +46,12 @@ PARAM_KEYS=['joints','fixed_frame','use_sim_time','hold_initial_position','refer
             'condition_soft_limit','condition_hard_limit','orientation_condition_scaling',
             'operational_dynamics_method','operational_damping','task_acceleration_scale','tanh_kappa',
             'enforce_velocity_limits','joint_velocity_limits','joint_effort_limits','update_rate',
+            'effort_limit','gravity_representation','velocity_brake_gain','velocity_soft_margin',
+            'gravity_representation','effort_limit','default_velocity_limit','velocity_soft_margin',
+            'velocity_brake_gain','x_des','orientation_des',
             'publish_full_debug_state','publish_current_state','publish_desired_state','publish_error_state']
 DIAG=('adaptive_rho','adaptive_wrench','nominal_wrench','robust_wrench','sliding_variable',
-      'jacobian_singular_values','jacobian_column_norms')
+      'jacobian_singular_values','jacobian_column_norms','joint_torque_breakdown')
 OPTIONAL_METRICS=('/smm/kinematic_manipulability_ellipsoid_trans_ndof',
                   '/smm/dynamic_manipulability_ellipsoid_trans_ndof')
 JOINT_NAMES=['base_plate__base_link','active_module_a_1__active_module_b_1','active_module_a_2__active_module_b_2']
@@ -101,7 +108,9 @@ def plot(path):
     import matplotlib.pyplot as plt
     d=np.atleast_1d(np.genfromtxt(path,delimiter=',',names=True,dtype=None,encoding='utf-8'))
     if len(d)==0:return
-    t=d['elapsed_sim_s']; fig,ax=plt.subplots(6,1,figsize=(11,15),sharex=True)
+    adaptive='rho_x' in d.dtype.names
+    t=d['elapsed_sim_s']; fig,ax=plt.subplots(6 if adaptive else 4,1,
+                                               figsize=(11,15 if adaptive else 10),sharex=True)
     for k in 'xyz':
         ax[0].plot(t,1000*d[f'{k}_m'],label=k+' measured')
         ax[0].plot(t,1000*d[f'ref_{k}_m'],'--',label=k+' reference')
@@ -109,12 +118,16 @@ def plot(path):
     ax[1].axhline(ERROR_GUARD_MM,color='red',ls=':',label='Guard');ax[1].set_ylabel('Error [mm]')
     for i,k in enumerate('xyz',1):
         ax[2].plot(t,d[f'tau{i}_Nm'],label=f'J{i}')
-        ax[4].plot(t,d[f'rho_{k}'],label=k)
-        ax[5].plot(t,d[f'adaptive_wrench_{k}'],label=k)
+        if adaptive:
+            ax[4].plot(t,d[f'rho_{k}'],label=k)
+            ax[5].plot(t,d[f'adaptive_wrench_{k}'],label=k)
     ax[2].set_ylabel('Command effort [Nm]');ax[3].plot(t,d['condition'],label='Controller')
     ax[3].plot(t,d['fk_condition'],'--',label='Independent FK')
-    ax[3].set_ylabel('Condition');ax[4].set_ylabel('Adaptive rho')
-    ax[5].set_ylabel('Adaptive force [N]');ax[5].set_xlabel('Simulation time [s]')
+    ax[3].set_ylabel('Condition')
+    if adaptive:
+        ax[4].set_ylabel('Adaptive rho')
+        ax[5].set_ylabel('Adaptive force [N]')
+    ax[-1].set_xlabel('Simulation time [s]')
     for a in ax:
         a.grid(alpha=.25);a.legend(ncol=3,fontsize=8)
         for i in np.flatnonzero(d['stage'][1:]!=d['stage'][:-1])+1:a.axvline(t[i],color='gray',alpha=.15)
@@ -143,8 +156,16 @@ def run(a,out,world,meta):
     from rosgraph_msgs.msg import Clock
     from controller_manager_msgs.srv import ListControllers
 
+    # SMM_UNCERTAINTY_HARNESS_V1
+    from smm_uncertainty import Experiment, is_perturbed_world
+    require(bool(a.uncertainty_case)==is_perturbed_world(world),
+            "Use --uncertainty-case exactly when running the generated perturbation world")
+    experiment=None
     rclpy.init(args=[])
     n=Node(NODE)
+    plugin=CONTROLLERS[a.controller]
+    label=a.controller.upper()
+    is_rac=a.controller=='rac' 
     command = POSE_COMMAND if a.reference_mode == 'pose' else TRAJECTORY_COMMAND
     other_command = TRAJECTORY_COMMAND if command == POSE_COMMAND else POSE_COMMAND
     meta['reference_mode'] = a.reference_mode
@@ -212,16 +233,19 @@ def run(a,out,world,meta):
             controllers=future(c.call_async(ListControllers.Request()),'active controllers').controller
             active=[x for x in controllers if x.name==NS[1:] and x.state=='active']
             if active:
-                require(len(active)==1 and active[0].type==RAC,'Unexpected active Cartesian controller')
+                require(len(active)==1 and active[0].type==plugin,
+                        f'Expected {plugin}, active plugin is {active[0].type}')
                 break
-            require(time.monotonic()<deadline,'RAC did not become active')
+            require(time.monotonic()<deadline,f'{label} did not become active')
             until=time.monotonic()+.25
             while time.monotonic()<until:spin(False)
         n.destroy_client(c)
-        p=params(NS,PARAM_KEYS);meta['controller_parameters']=p
+        keys=[k for k in PARAM_KEYS if is_rac or not k.startswith('adaptive_')]
+        p=params(NS,keys);meta['controller_parameters']=p
         require(p['fixed_frame']=='world' and p['use_sim_time'] is True and p['hold_initial_position'] is True,
                 'Require world frame, simulation time and hold-initial-position')
-        require(p['adaptive_enabled']==(a.adaptive=='on'),'Adaptive mode mismatch: change source defaults and respawn for the requested test')
+        if is_rac:
+            require(p['adaptive_enabled']==(a.adaptive=='on'),'Adaptive mode mismatch: change source defaults and respawn for the requested test')
         require(p['orientation_condition_scaling'] is True and p['enforce_velocity_limits'] is True,
                 'Expected existing velocity and conditioning safeguards')
         names=p['joints'];require(isinstance(names,list) and len(names)==3 and len(set(names))==3,'Expected 3 active joints')
@@ -246,12 +270,21 @@ def run(a,out,world,meta):
         for f in files:shutil.copy2(f,dst/f.name)
         require(all(digest(dst/Path(f).name)==h for f,h in hashes.items()),'Synthesis changed during snapshot')
         meta['synthesis_sha256']=hashes
+        if a.uncertainty_case:
+            experiment=Experiment(a.uncertainty_case,world,src,xml,names,out)
+            meta['uncertainty']={'case_sha256':experiment.p['case_sha256'],
+                                 'plant_manifest':experiment.p}
+            wait_for(experiment.ready,'Gazebo joint-disturbance plugin READY',a.startup_timeout,False)
         shutil.copy2(world,out/'world.sdf')
         scene,planes=read_world(world);screen=Screen(robot,scene,planes,.003,.001)
         meta.update(joint_names=names,effort_guard_Nm=lim.tolist(),velocity_guard_rad_s=vlim.tolist())
-        topics=[NS+'/'+k for k in DIAG]+[APPLIED_REFERENCE]
-        wait_for(lambda:all(t in dict(n.get_topic_names_and_types()) for t in (NS+'/adaptive_rho',NS+'/adaptive_wrench')),
-                 'RAC adaptive diagnostics',a.startup_timeout,False)
+        topics=[NS+'/'+k for k in DIAG if is_rac or k not in ADAPTIVE_DIAG]+[APPLIED_REFERENCE]
+        required_diag=ROBUST_DIAG+(ADAPTIVE_DIAG if is_rac else ())
+        if a.require_torque_breakdown:
+            required_diag += ('joint_torque_breakdown',)
+        meta['require_torque_breakdown'] = bool(a.require_torque_breakdown)
+        wait_for(lambda:all(NS+'/'+k in dict(n.get_topic_names_and_types()) for k in required_diag),
+                 f'{label} controller diagnostics',a.startup_timeout,False)
         wait_for(lambda:APPLIED_REFERENCE in dict(n.get_topic_names_and_types()),
                  'applied Cartesian setpoint telemetry',a.startup_timeout,False)
         graph=dict(n.get_topic_names_and_types())
@@ -262,7 +295,7 @@ def run(a,out,world,meta):
             key=topic.split('/')[-1];observed[key]=dict(topic=topic,type=ts[0])
             subs.append(n.create_subscription(get_message(ts[0]),topic,callback(key),qos_profile_sensor_data))
         meta['diagnostic_topics']=observed
-        core=('p','q','tau','cond','adaptive_rho','adaptive_wrench','applied_cartesian_setpoint')
+        core=('p','q','tau','cond','applied_cartesian_setpoint')+required_diag
         wait_for(lambda:all(fresh(k) for k in core),'fresh feedback',a.startup_timeout,False)
         wait_for(lambda:any(p.node_name==NS[1:] for p in n.get_publishers_info_by_topic(DESIRED_STATE))
                  and any(p.node_name==NS[1:] for p in n.get_publishers_info_by_topic(APPLIED_REFERENCE))
@@ -292,6 +325,9 @@ def run(a,out,world,meta):
 
         def sample():
             require(all(fresh(k) for k in core),'Missing/stale live feedback')
+            if a.require_torque_breakdown:
+                age = sim - stamp(states['joint_torque_breakdown'])
+                require(-.05 <= age <= .10, 'Stale joint torque breakdown timestamp')
             require(states['p'].header.frame_id=='world','Unexpected pose frame')
             for k in ('p','q','tau'):
                 age=sim-stamp(states[k])
@@ -335,7 +371,7 @@ def run(a,out,world,meta):
         meta['initial_q_rad']=qhome.tolist()
         # Explicit output as soon as the live-state provenance is captured.
         write_json(out/'rectangle_summary.json',meta)
-        print('RAC LIVE STATE PASS; planning from',qhome.tolist(),flush=True)
+        print(f'{label} LIVE STATE PASS; planning from',qhome.tolist(),flush=True)
         report,path=plan(robot,world,qhome,out,a.side,a.side_y,a.side_duration,a.direction,a.start_xyz,a.transit_duration,a.placement,a.search_seeds,a.seed_step)
         meta['offline_plan']=report
         require(np.all(np.asarray(report['peak_reference_joint_speed_rad_s']) <= vlim),
@@ -363,7 +399,7 @@ def run(a,out,world,meta):
         require(digest(world)==report['world_sha256'],'World file changed during planning')
         require(digest(path)==report['plan_csv_sha256'],'Plan changed after screening')
         write_json(out/'rectangle_summary.json',meta)
-        print('RAC PREFLIGHT PASS:',out,flush=True)
+        print(f'{label} PREFLIGHT PASS:',out,flush=True)
         if not a.execute:
             meta.update(result='PREFLIGHT_PASS',reason='No commands published');return 0
 
@@ -398,6 +434,21 @@ def run(a,out,world,meta):
 
         total = float(t[-1])
         done_since = None
+        # SMM_UNCERTAINTY_HARNESS_RANDOM_V2
+        if experiment is not None:
+            # Profile uses total task duration ONLY. The random generator never sees the path.
+            experiment.prepare_profile(total)
+            stable(qhome)
+            start=sim+.25
+            meta['uncertainty'].update(start_sim_s=start,end_sim_s=start+total,
+                                       duration_s=total,profile_sha256=experiment.profile_sha256)
+            experiment.arm(sim,start,total)
+            while sim<start:
+                spin()
+                experiment.tick(sim)
+            require(experiment.status()=='ARMED','Random disturbance failed to arm before task start')
+            require(sim-start<=.10,'Random disturbance task start missed timing budget')
+            last_tick=sim-1/HZ
 
         last_wall_tick = time.perf_counter()
 
@@ -429,6 +480,8 @@ def run(a,out,world,meta):
 
             last_wall_tick = time.perf_counter()
             last_tick = sim
+            if experiment is not None:
+                experiment.tick(sim)
             elapsed = sim - start
             tt = min(elapsed, total)
             if elapsed-last_graph>=1.:
@@ -453,10 +506,18 @@ def run(a,out,world,meta):
             err=1000*float(np.linalg.norm(pref-pos));qe=float(np.max(abs(q-qref)))
             row=dict(elapsed_sim_s=elapsed,stage=stage,error_mm=err,joint_error_rad=qe,condition=cond,
                      fk_condition=kc,world_sep_bound_m=w,self_sep_bound_m=s)
-            rho=vec3(states['adaptive_rho']);adw=vec3(states['adaptive_wrench'])
+            common={key:vec3(states[key]) for key in ROBUST_DIAG}
+            require(all(np.isfinite(v).all() for v in common.values()),'Invalid robust diagnostics')
+            if is_rac:
+                rho=vec3(states['adaptive_rho']);adw=vec3(states['adaptive_wrench'])
+                require(np.isfinite(rho).all() and np.isfinite(adw).all(),'Invalid adaptive diagnostics')
             for i,k in enumerate('xyz'):
                 row.update({f'{k}_m':pos[i],f'ref_{k}_m':pref[i],f'q{i+1}_rad':q[i],f'qref{i+1}_rad':qref[i],
-                            f'dq{i+1}_rad_s':dq[i],f'tau{i+1}_Nm':tau[i],f'rho_{k}':rho[i],f'adaptive_wrench_{k}':adw[i]})
+                            f'dq{i+1}_rad_s':dq[i],f'tau{i+1}_Nm':tau[i]})
+                for key,value in common.items():
+                    row[f'{key}_{k}']=value[i]
+                if is_rac:
+                    row.update({f'rho_{k}':rho[i],f'adaptive_wrench_{k}':adw[i]})
             applied=states['applied_cartesian_setpoint']
             require(len(applied.points)==1 and len(applied.points[0].velocities)==1
                     and len(applied.points[0].accelerations)==1,'Invalid applied-reference telemetry')
@@ -494,7 +555,8 @@ def run(a,out,world,meta):
                 msg.points=[pt]  # time_from_start is zero: immediate streamed sample
             pub.publish(msg);sent=True
             if elapsed>=next_report:
-                print(f'{stage} {tt:.2f}/{total:.2f}s: error={err:.3f} mm cond={cond:.2f} rho={np.round(rho,4).tolist()}',flush=True)
+                extra=f' rho={np.round(rho,4).tolist()}' if is_rac else ''
+                print(f'{stage} {tt:.2f}/{total:.2f}s: error={err:.3f} mm cond={cond:.2f}{extra}',flush=True)
                 next_report=elapsed+2.
             if elapsed>=total:
                 if err<=1. and qe<=.005 and np.max(abs(dq))<=.01:
@@ -502,6 +564,8 @@ def run(a,out,world,meta):
                     if sim-done_since>=1.:break
                 else:done_since=None
                 require(elapsed-total<10.,'Final home failed to settle')
+        if experiment is not None:
+            meta['uncertainty']=experiment.finish()
         stroke=[r for r in rows if r['stage'].startswith('side_')]
         e=np.array([r['error_mm'] for r in stroke])
         require(len(e)>0,'No rectangle samples')
@@ -516,6 +580,12 @@ def run(a,out,world,meta):
     except Exception as e:
         meta.update(result='ABORT',reason=str(e));return 1
     finally:
+        if experiment is not None:
+            try:
+                experiment.close()
+            except Exception as exc:
+                meta.update(result='ABORT',reason='Uncertainty archive failure: '+str(exc))
+                print(meta['reason'],file=sys.stderr)
         if logfile:logfile.close()
         if diagfile:diagfile.close()
         if pub is not None:n.destroy_publisher(pub)
@@ -534,6 +604,7 @@ def run(a,out,world,meta):
 def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--anatomy',default='A')
+    ap.add_argument('--uncertainty-case',type=Path,help='Generated experiment case directory (live simulation only)')
     ap.add_argument('--side',type=float,default=.10,help='Rectangle X side [m]')
     ap.add_argument('--side-y',type=float,default=None,help='Y side [m]; default equals X')
     ap.add_argument('--side-duration',type=float,default=15.)
@@ -543,18 +614,29 @@ def main():
     ap.add_argument('--start-xyz',nargs=3,type=float,help='Fixed world start (disables translation search)')
     ap.add_argument('--search-seeds',type=int,default=28,help='Number of candidate joint seeds')
     ap.add_argument('--seed-step',type=float,default=.3,help='Joint-grid spacing [rad]')
-    ap.add_argument('--adaptive',choices=('on','off'),default='on')
+    ap.add_argument('--controller',choices=tuple(CONTROLLERS),default='rac',
+                    help='Select the actual active plugin (default: rac)')
+    ap.add_argument('--adaptive',choices=('on','off'),default=None,
+                    help='RAC only: expected live adaptive_enabled (default: on); not a parameter setter')
     ap.add_argument('--reference-mode',choices=('pose','velocity','trajectory'),default='trajectory',
                     help='Pose only, desired velocity, or desired velocity and acceleration')
     ap.add_argument('--world',type=Path,help='Actual empty SDF passed to Gazebo')
     ap.add_argument('--out',type=Path,help='Fresh directory, default results/anatomy_LABEL/UTC timestamp')
     ap.add_argument('--startup-timeout',type=float,default=240.)
     ap.add_argument('--plot',action='store_true')
+    ap.add_argument('--require-torque-breakdown',action='store_true',
+                    help='Require same-cycle torque telemetry during live benchmark')
     mode=ap.add_mutually_exclusive_group()
     mode.add_argument('--execute',action='store_true')
     mode.add_argument('--offline-urdf',type=Path,help='No ROS; screen this model with --home-q')
     ap.add_argument('--home-q',nargs=3,type=float,default=[0.,0.,-.6],help='Offline test only')
     a=ap.parse_args()
+    if a.uncertainty_case and a.offline_urdf:
+        ap.error('--uncertainty-case is a live simulation experiment')
+    if a.controller=='rac':
+        a.adaptive=a.adaptive or 'on'
+    elif a.adaptive is not None:
+        ap.error('--adaptive applies only to RAC; omit it for RIDOSC')
     require(bool(re.fullmatch(r'[A-Za-z0-9_-]+',a.anatomy)),'Bad anatomy label')
     a.side_y=a.side if a.side_y is None else a.side_y
     require(all(math.isfinite(x) for x in (a.side,a.side_y,a.side_duration,a.transit_duration,a.startup_timeout)) and
@@ -565,12 +647,15 @@ def main():
         from ament_index_python.packages import get_package_share_directory
         a.world=Path(get_package_share_directory('smm_gazebo_sim'))/'worlds'/'smm_empty_world.sdf'
     world=a.world.expanduser().resolve();require(world.is_file(),'Missing empty SDF')
+    from smm_uncertainty import is_perturbed_world
+    require(bool(a.uncertainty_case)==is_perturbed_world(world),
+            'Use --uncertainty-case with the generated perturbation world only')
     stamp=datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S_%fZ')
     out=(a.out or Path(__file__).resolve().parent/'results'/f'anatomy_{a.anatomy}'/
-         f'RAC_{stamp}').expanduser().resolve()
+         f'{a.controller.upper()}_{stamp}').expanduser().resolve()
     out.mkdir(parents=True,exist_ok=False)
     print('RESULTS:',out,flush=True)
-    meta=dict(result='RUNNING',anatomy=a.anatomy,controller=RAC,execute=a.execute,
+    meta=dict(result='RUNNING',anatomy=a.anatomy,controller=CONTROLLERS[a.controller],controller_label=a.controller.upper(),execute=a.execute,
               requested_adaptive=a.adaptive,reference_mode=a.reference_mode,world=str(world),world_sha256=digest(world),
               script_sha256={f.name:digest(f) for f in Path(__file__).parent.glob('cartesian_*.py')},
               warning='Gazebo simulation only. Declared SDF must be the actual running world. Sampled limits are not an emergency stop; no contact or hardware use.')
